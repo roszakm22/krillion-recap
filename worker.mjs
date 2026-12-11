@@ -99,12 +99,19 @@ export function renderHtml(puzzles, day) {
     let rank = 1;
     const rows = players.map(({ name, score, breakdown }, index) => {
       if (index > 0 && score !== players[index - 1].score) rank = index + 1;
-      const parts = breakdown?.filter(Boolean).map(points => [points, points]) ?? (score ? [[null, score]] : []);
-      const segments = parts.map(([tier, points]) => {
+      const tierTotals = new Map();
+      if (breakdown) {
+        for (const points of breakdown) {
+          if (points) tierTotals.set(points, (tierTotals.get(points) ?? 0) + points);
+        }
+      } else if (score) {
+        tierTotals.set(null, score);
+      }
+      const segments = [...STYLES].filter(([tier]) => tierTotals.has(tier)).map(([tier, [, color]]) => {
         used.add(tier);
-        return `<span style="width:${100 * points / maxScore}%;background:${STYLES.get(tier)[1]}"></span>`;
+        return `<span style="width:${100 * tierTotals.get(tier) / maxScore}%;background:${color}"></span>`;
       }).join("");
-      return `<li class="${rank === 1 ? "first" : ""}">
+      return `<li class="rank-${rank}">
         <strong>${String(rank).padStart(2, "0")}</strong><span class="name">${escapeHtml(name)}</span>
         <span class="track">${segments}</span><strong class="score">${score.toLocaleString("en-US")}</strong>
       </li>`;
@@ -131,7 +138,9 @@ export function renderHtml(puzzles, day) {
     ol{list-style:none;margin:0;padding:0}
     li{display:grid;grid-template-columns:42px minmax(0,1fr) 46% 86px;gap:14px;align-items:center;min-height:56px}
     li strong{color:#3ce1cd}
-    li.first strong{color:#ffc375}
+    li.rank-1 strong{color:#ffce67}
+    li.rank-2 strong{color:#dce4ee}
+    li.rank-3 strong{color:#df9c76}
     .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .score{text-align:right}
     .track{display:flex;height:24px;background:#234657}
