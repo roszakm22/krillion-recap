@@ -91,7 +91,22 @@ export function collectScores(messages, day) {
   }));
 }
 
-export function renderHtml(puzzles, day) {
+function nameKey(name) {
+  return name.normalize("NFKC").trim().toLowerCase()
+    .replace(/\s*,\s*/g, ",").replace(/\s+/g, " ");
+}
+
+export function missingPlayers(roster, players) {
+  const seen = new Set(players.map(player => nameKey(player.name)));
+  return roster.filter(name => {
+    const key = nameKey(name);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function renderHtml(puzzles, day, roster = []) {
   const used = new Set();
   const panels = puzzles.map(({ puzzle, players }) => {
     const maxScore = Math.max(1, players[0].score);
@@ -121,6 +136,11 @@ export function renderHtml(puzzles, day) {
   }).join("");
   const legend = [...STYLES].filter(([tier]) => used.has(tier)).map(([, [label, color]]) =>
     `<span><i style="background:${color}"></i>${label}</span>`).join("");
+  const latestPuzzle = puzzles[0];
+  const missing = latestPuzzle ? missingPlayers(roster, latestPuzzle.players) : [];
+  const bums = roster.length && latestPuzzle ? `<section class="bums"><header><strong>BUMS</strong>
+    <span>PUZZLE #${latestPuzzle.puzzle} · ${missing.length} missing</span></header>
+    <p>${missing.length ? missing.map(escapeHtml).join(" · ") : "Everyone posted."}</p></section>` : "";
   const label = DATE_LABEL.format(new Date(`${day}T00:00:00Z`)).toUpperCase();
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Krillion leaderboard</title>
   <style>
@@ -148,9 +168,12 @@ export function renderHtml(puzzles, day) {
     .track span+span::before{content:"";position:absolute;inset:0 auto 0 0;border-left:1px solid #0e2838}
     footer{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin:22px 0 0;font-size:16px}
     i{display:inline-block;width:13px;height:13px;margin-right:9px}
+    .bums{border-left:4px solid #ff847b;margin-top:25px}
+    .bums header strong{color:#ff9a91}
+    .bums p{font-size:17px;line-height:1.5;margin:0 0 5px}
   </style>
   <main><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">DAILY LEADERBOARD</p></div>
-  <time datetime="${day}">${label}</time></header>${panels}${legend ? `<footer>${legend}</footer>` : ""}</main></html>`;
+  <time datetime="${day}">${label}</time></header>${panels}${legend ? `<footer>${legend}</footer>` : ""}${bums}</main></html>`;
 }
 
 export class RecapImage extends DurableObject {
@@ -194,10 +217,11 @@ export default {
       return Response.json({ error: "Expected JSON." }, { status: 400 });
     }
     const day = input?.date ?? CENTRAL.format(new Date());
+    const roster = input?.roster ?? [];
     if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
         !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
-        !Array.isArray(input?.messages)) {
-      return Response.json({ error: "Expected messages array and optional YYYY-MM-DD date." }, { status: 400 });
+        !Array.isArray(input?.messages) || !Array.isArray(roster) || roster.some(name => typeof name !== "string")) {
+      return Response.json({ error: "Expected messages, optional YYYY-MM-DD date, and optional array of roster names." }, { status: 400 });
     }
     const puzzles = collectScores(input.messages, day);
     if (!puzzles.length) return Response.json({ hasScores: false, date: day });
@@ -205,7 +229,7 @@ export default {
     let screenshot;
     try {
       screenshot = await env.BROWSER.quickAction("screenshot", {
-        html: renderHtml(puzzles, day),
+        html: renderHtml(puzzles, day, roster),
         viewport: { width: 960, height: 1, deviceScaleFactor: 1 },
         screenshotOptions: { type: "png", fullPage: true },
       });
