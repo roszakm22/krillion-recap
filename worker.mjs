@@ -20,6 +20,7 @@ const DATE_LABEL = new Intl.DateTimeFormat("en-US", {
 });
 const IMAGE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const HISTORY_START = "2026-12-11";
+const SCREENSHOT_INTERVAL_MS = 10_500;
 
 function mondayOf(day) {
   const date = new Date(day);
@@ -352,6 +353,8 @@ export default {
     for (const { title, start, standings } of summaries) {
       if (!standings.length) continue;
       try {
+        // Workers Free allows one Browser Run Quick Action every ten seconds.
+        await new Promise(resolve => setTimeout(resolve, SCREENSHOT_INTERVAL_MS));
         const { card } = await makeCard(env, url.origin, renderStandings(title, standings, start, day),
           `Krillion ${title.toLowerCase()} from ${start} through ${day}`);
         summaryCards.push(card);
