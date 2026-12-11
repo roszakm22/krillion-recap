@@ -18,6 +18,8 @@ const CENTRAL = new Intl.DateTimeFormat("en-CA", {
 const DATE_LABEL = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC", month: "short", day: "numeric", year: "numeric",
 });
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAY_ACCENTS = ["#ffce67", "#3ce1cd", "#93dbfc", "#b9a2fb", "#ffc375", "#f28bc5", "#ff847b"];
 const IMAGE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const HISTORY_START = "2026-12-11";
 const SCREENSHOT_INTERVAL_MS = 10_500;
@@ -118,6 +120,38 @@ export function missingPlayers(roster, players) {
   });
 }
 
+function scoreTiers(score, breakdown) {
+  const totals = new Map();
+  if (breakdown) {
+    for (const points of breakdown) {
+      if (points) totals.set(points, (totals.get(points) ?? 0) + points);
+    }
+  } else if (score) {
+    totals.set(null, score);
+  }
+  return totals;
+}
+
+function scoreBar(totals, maxScore, used) {
+  const segments = [...STYLES].filter(([tier]) => totals.get(tier) > 0).map(([tier, [, color]]) => {
+    used.add(tier);
+    return `<span style="width:${100 * totals.get(tier) / maxScore}%;background:${color}"></span>`;
+  }).join("");
+  return `<span class="track">${segments}</span>`;
+}
+
+function tierLegend(used) {
+  const items = [...STYLES].filter(([tier]) => used.has(tier)).map(([, [label, color]]) =>
+    `<span><i style="background:${color}"></i>${label}</span>`).join("");
+  return items ? `<footer>${items}</footer>` : "";
+}
+
+function weekdayBadge(day) {
+  const weekday = new Date(day).getUTCDay();
+  return `<div class="weekday" style="--weekday-accent:${WEEKDAY_ACCENTS[weekday]}">
+    ${WEEKDAYS[weekday]} · Day ${weekday || 7} of 7</div>`;
+}
+
 export function renderHtml(puzzles, day, roster = []) {
   const used = new Set();
   const panels = puzzles.map(({ puzzle, players }) => {
@@ -126,45 +160,32 @@ export function renderHtml(puzzles, day, roster = []) {
     let rank = 1;
     const rows = players.map(({ name, score, breakdown }, index) => {
       if (index > 0 && score !== players[index - 1].score) rank = index + 1;
-      const tierTotals = new Map();
-      if (breakdown) {
-        for (const points of breakdown) {
-          if (points) tierTotals.set(points, (tierTotals.get(points) ?? 0) + points);
-        }
-      } else if (score) {
-        tierTotals.set(null, score);
-      }
-      const segments = [...STYLES].filter(([tier]) => tierTotals.has(tier)).map(([tier, [, color]]) => {
-        used.add(tier);
-        return `<span style="width:${100 * tierTotals.get(tier) / maxScore}%;background:${color}"></span>`;
-      }).join("");
       return `<li class="rank-${rank}">
         <strong>${String(rank).padStart(2, "0")}</strong><span class="name">${escapeHtml(name)}</span>
-        <span class="track">${segments}</span><strong class="score">${score.toLocaleString("en-US")}</strong>
+        ${scoreBar(scoreTiers(score, breakdown), maxScore, used)}<strong class="score">${score.toLocaleString("en-US")}</strong>
       </li>`;
     }).join("");
     const count = players.length === 1 ? "1 player" : `${players.length} players`;
     return `<section><header><strong>PUZZLE #${puzzle}</strong><span>${count} · ${average.toLocaleString("en-US", { maximumFractionDigits: 1 })} avg</span></header><ol>${rows}</ol></section>`;
   }).join("");
-  const legend = [...STYLES].filter(([tier]) => used.has(tier)).map(([, [label, color]]) =>
-    `<span><i style="background:${color}"></i>${label}</span>`).join("");
   const latestPuzzle = puzzles[0];
   const missing = latestPuzzle ? missingPlayers(roster, latestPuzzle.players) : [];
   const bums = roster.length && latestPuzzle ? `<section class="bums"><header><strong>BUMS</strong>
     <span>PUZZLE #${latestPuzzle.puzzle} · ${missing.length} missing</span></header>
     <p>${missing.length ? missing.map(escapeHtml).join(" · ") : "Everyone posted."}</p></section>` : "";
-  return chartHtml("DAILY LEADERBOARD", day, dateLabel(day), panels + (legend ? `<footer>${legend}</footer>` : "") + bums);
+  return chartHtml("DAILY LEADERBOARD", day, dateLabel(day), panels + tierLegend(used) + bums, weekdayBadge(day));
 }
 
-function renderStandings(title, standings, start, day) {
+export function renderStandings(title, standings, start, day, weekly = false) {
+  const used = new Set();
+  const maxScore = Math.max(1, standings[0].total);
   let rank = 1;
-  const rows = standings.map(({ name, total, played, average }, index) => {
+  const rows = standings.map(({ name, total, played, average, tiers }, index) => {
     if (index > 0 && total !== standings[index - 1].total) rank = index + 1;
-    const bar = 100 * total / Math.max(1, standings[0].total);
     return `<li class="rank-${rank}">
       <strong>${String(rank).padStart(2, "0")}</strong>
       <span class="name">${escapeHtml(name)}</span>
-      <span class="track"><span style="width:${bar}%;background:#3ce1cd"></span></span>
+      ${scoreBar(new Map(tiers), maxScore, used)}
       <strong class="score">${total.toLocaleString("en-US")}</strong>
       <span class="score">${played}</span><span class="score">${average.toFixed(1)}</span>
     </li>`;
@@ -172,10 +193,11 @@ function renderStandings(title, standings, start, day) {
   const range = start === day ? dateLabel(day) : `${dateLabel(start)} – ${dateLabel(day)}`;
   return chartHtml(title, day, range, `<section class="standings">
     <div class="standings-labels"><span></span><span>PLAYER</span><span></span>
-    <span>TOTAL</span><span>PLAYED</span><span>AVG</span></div><ol>${rows}</ol></section>`);
+    <span>TOTAL</span><span>PLAYED</span><span>AVG</span></div><ol>${rows}</ol></section>${tierLegend(used)}`,
+  weekly ? weekdayBadge(day) : "", weekly && new Date(day).getUTCDay() === 0);
 }
 
-function chartHtml(title, day, label, content) {
+function chartHtml(title, day, label, content, badge = "", finale = false) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Krillion leaderboard</title>
   <style>
     *{box-sizing:border-box}
@@ -186,6 +208,12 @@ function chartHtml(title, day, label, content) {
     h1{font-size:56px;letter-spacing:2px;margin:0}
     .subtitle{color:#3ce1cd;font-weight:700;letter-spacing:1.5px;margin:7px 0 0}
     time{font-size:17px;white-space:nowrap}
+    .date-block{text-align:right}
+    .weekday{border:1px solid var(--weekday-accent);color:var(--weekday-accent);display:table;
+      margin:9px 0 0 auto;padding:4px 9px;font-size:14px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+    .finale .masthead{border-color:#ffce67}
+    .finale .subtitle{color:#ffce67}
+    .finale .standings{border-top:3px solid #ffce67;background:linear-gradient(160deg,#2b2e2d,#0e2838 60%)}
     section{margin-top:16px;padding:23px 28px 13px;background:#0e2838;border:1px solid #244957}
     section header{font-size:18px;padding-bottom:10px}
     section header span,footer{color:#9bc0cb}
@@ -209,8 +237,8 @@ function chartHtml(title, day, label, content) {
     .standings-labels{font-size:15px;color:#9bc0cb;text-align:right;margin-bottom:8px}
     .standings-labels span:nth-child(2){text-align:left}
   </style>
-  <main><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">${title}</p></div>
-  <time datetime="${day}">${label.toUpperCase()}</time></header>${content}</main></html>`;
+  <main${finale ? ' class="finale"' : ""}><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">${title}</p></div>
+  <div class="date-block"><time datetime="${day}">${label.toUpperCase()}</time>${badge}</div></header>${content}</main></html>`;
 }
 
 export class RecapImage extends DurableObject {
@@ -230,39 +258,49 @@ export class RecapImage extends DurableObject {
     const sql = this.ctx.storage.sql;
     sql.exec(`CREATE TABLE IF NOT EXISTS scores (
       player_id TEXT NOT NULL, puzzle INTEGER NOT NULL, day TEXT NOT NULL, name TEXT NOT NULL,
-      score INTEGER NOT NULL, created INTEGER NOT NULL, message_id TEXT NOT NULL,
+      score INTEGER NOT NULL, created INTEGER NOT NULL, message_id TEXT NOT NULL, tiers TEXT,
       PRIMARY KEY (player_id, puzzle)
     )`);
+    if (!sql.exec("PRAGMA table_info(scores)").toArray().some(column => column.name === "tiers")) {
+      sql.exec("ALTER TABLE scores ADD COLUMN tiers TEXT");
+    }
     this.ctx.storage.transactionSync(() => {
       for (const { puzzle, players } of puzzles) {
         for (const player of players) {
-          sql.exec(`INSERT INTO scores (player_id, puzzle, day, name, score, created, message_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+          const tiers = JSON.stringify(Object.fromEntries(scoreTiers(player.score, player.breakdown)));
+          sql.exec(`INSERT INTO scores (player_id, puzzle, day, name, score, created, message_id, tiers)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(player_id, puzzle) DO UPDATE SET
               day=excluded.day, name=excluded.name, score=excluded.score,
-              created=excluded.created, message_id=excluded.message_id
+              created=excluded.created, message_id=excluded.message_id, tiers=excluded.tiers
             WHERE excluded.day < scores.day OR
               (excluded.day = scores.day AND (excluded.created > scores.created OR
                 (excluded.created = scores.created AND excluded.message_id >= scores.message_id)))`,
-          player.playerId, puzzle, CENTRAL.format(player.created), player.name, player.score, player.created, player.messageId);
+          player.playerId, puzzle, CENTRAL.format(player.created), player.name, player.score, player.created, player.messageId, tiers);
         }
       }
     });
     const weekStart = [HISTORY_START, mondayOf(day)].sort()[1];
+    const knownTiers = [...STYLES.keys()].filter(tier => tier !== null);
+    const sums = knownTiers.map(tier => `SUM(COALESCE(json_extract(tiers, '$."${tier}"'), 0)) AS tier_${tier}`).join(", ");
     return [
-      ["WEEKLY LEADERBOARD", weekStart],
-      ["ALL-TIME LEADERBOARD", HISTORY_START],
-    ].map(([title, start]) => ({
-      title,
-      start,
+      { title: new Date(day).getUTCDay() === 0 ? "WEEKLY FINALE" : "WEEKLY LEADERBOARD", start: weekStart, weekly: true },
+      { title: "ALL-TIME LEADERBOARD", start: HISTORY_START, weekly: false },
+    ].map(period => ({
+      ...period,
       standings: sql.exec(`WITH ranked AS (
           SELECT *, ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY created DESC, message_id DESC) AS latest
           FROM scores WHERE day BETWEEN ? AND ?
         )
         SELECT MAX(CASE WHEN latest = 1 THEN name END) AS name, SUM(score) AS total,
-          COUNT(*) AS played, AVG(score) AS average
+          COUNT(*) AS played, AVG(score) AS average, ${sums}
         FROM ranked GROUP BY player_id ORDER BY total DESC, name COLLATE NOCASE, player_id`,
-      start, day).toArray(),
+      period.start, day).toArray().map(row => {
+        const { name, total, played, average } = row;
+        const tiers = knownTiers.map(tier => [tier, row[`tier_${tier}`]]);
+        const accounted = tiers.reduce((sum, [, points]) => sum + points, 0);
+        return { name, total, played, average, tiers: [...tiers, [null, total - accounted]] };
+      }),
     }));
   }
 
@@ -331,8 +369,15 @@ export default {
     const puzzles = collectScores(input.messages, day);
     const summaries = [];
     if (day >= HISTORY_START && day <= CENTRAL.format(new Date())) {
-      const previousDay = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
-      const lateScores = previousDay >= HISTORY_START ? collectScores(input.messages, previousDay) : [];
+      // Revisit recent posts supplied by Teams, including scores saved before tiers were stored.
+      const messageDays = new Set();
+      for (const message of input.messages) {
+        const timestamp = Date.parse(message?.createdDateTime);
+        if (!Number.isFinite(timestamp)) continue;
+        const posted = CENTRAL.format(timestamp);
+        if (posted >= HISTORY_START && posted < day) messageDays.add(posted);
+      }
+      const lateScores = [...messageDays].flatMap(posted => collectScores(input.messages, posted));
       try {
         summaries.push(...await env.RECAP_IMAGES.getByName("score-history").recordAndSummarize(
           [...lateScores, ...puzzles], day,
@@ -350,12 +395,12 @@ export default {
       return Response.json({ error: "Cloudflare Browser Run could not render the chart." }, { status: 502 });
     }
     const summaryCards = [];
-    for (const { title, start, standings } of summaries) {
+    for (const { title, start, standings, weekly } of summaries) {
       if (!standings.length) continue;
       try {
         // Workers Free allows one Browser Run Quick Action every ten seconds.
         await new Promise(resolve => setTimeout(resolve, SCREENSHOT_INTERVAL_MS));
-        const { card } = await makeCard(env, url.origin, renderStandings(title, standings, start, day),
+        const { card } = await makeCard(env, url.origin, renderStandings(title, standings, start, day, weekly),
           `Krillion ${title.toLowerCase()} from ${start} through ${day}`);
         summaryCards.push(card);
       } catch (error) {
