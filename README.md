@@ -2,29 +2,28 @@
 
 Power Automate reads the Teams group chat and posts the finished card. A
 separate Cloudflare Worker renders the chart. This setup uses Cloudflare
-Browser Run and a private R2 bucket. It does not need Azure or Microsoft Graph.
+Browser Run and SQLite-backed Durable Objects. It does not need Azure or Microsoft Graph.
 
 ## Deploy the Worker
 
 From this directory, log into Wrangler with your Cloudflare account. If the
-account prompts you to enable R2 or Browser Run, review its plan before
-provisioning them. Run:
+account prompts you to enable Browser Run, review its plan before proceeding.
+To deploy via CLI, run:
 
 ```sh
 npx wrangler login
-npx wrangler r2 bucket create krillion-recap-images
-npx wrangler r2 bucket lifecycle add krillion-recap-images krillion-expiry recaps/ --expire-days 7
 npx wrangler deploy
 npx wrangler secret put RECAP_KEY
 ```
 
-Use a generated random secret. Keep the bucket private and its public access
-setting off. The Worker serves each PNG at an unguessable URL for seven days.
+Use a generated random secret. For a GitHub-connected deployment, add it as a
+Worker secret under **Settings → Variables and Secrets**.
+The Worker serves each PNG at an unguessable URL for seven days.
 Anyone who has a chart URL can view that chart during that window. Share the
-URL only with the intended group. Only the chart PNG is written to R2.
+URL only with the intended group. Only the chart PNG is written to storage.
 
 [Browser Run screenshot endpoint](https://developers.cloudflare.com/browser-run/quick-actions/screenshot-endpoint/).
-[R2 commands](https://developers.cloudflare.com/r2/reference/cli-commands/).
+[Durable Object SQLite storage](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
 
 ## Connect the existing flow
 

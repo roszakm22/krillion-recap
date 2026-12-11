@@ -1,3 +1,5 @@
+import { DurableObject } from "cloudflare:workers";
+
 const POINTS = new Map(Object.entries({
   "⬛": 0, "🫧": 10, "🤡": 15, "🐟": 30, "🦑": 60, "🏮": 85, "🌟": 100,
 }));
@@ -142,16 +144,30 @@ export function renderHtml(puzzles, day) {
   <time datetime="${day}">${label}</time></header>${panels}${legend ? `<footer>${legend}</footer>` : ""}</main></html>`;
 }
 
+export class RecapImage extends DurableObject {
+  async save(png) {
+    const expiresAt = Date.now() + IMAGE_AGE_MS;
+    await this.ctx.storage.setAlarm(expiresAt);
+    await this.ctx.storage.put("image", { png, expiresAt });
+  }
+
+  async read() {
+    const image = await this.ctx.storage.get("image");
+    return image && image.expiresAt > Date.now() ? image.png : null;
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && /^\/recaps\/[a-f\d-]{36}\.png$/.test(url.pathname)) {
-      const image = await env.RECAP_IMAGES.get(url.pathname.slice(1));
-      const created = Number(image?.customMetadata?.created);
-      if (!image || !Number.isFinite(created) || Date.now() - created >= IMAGE_AGE_MS) {
-        return new Response("Not found", { status: 404 });
-      }
-      return new Response(image.body, {
+      const png = await env.RECAP_IMAGES.getByName(url.pathname).read();
+      if (!png) return new Response("Not found", { status: 404 });
+      return new Response(png, {
         headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=300" },
       });
     }
@@ -190,12 +206,13 @@ export default {
     if (!screenshot.ok || !screenshot.headers.get("Content-Type")?.startsWith("image/png")) {
       return Response.json({ error: "Cloudflare Browser Run did not return a PNG." }, { status: 502 });
     }
-    const key = `recaps/${crypto.randomUUID()}.png`;
-    await env.RECAP_IMAGES.put(key, screenshot.body, {
-      httpMetadata: { contentType: "image/png" },
-      customMetadata: { created: String(Date.now()) },
-    });
-    const imageUrl = new URL(`/${key}`, url.origin).href;
+    const png = await screenshot.arrayBuffer();
+    if (png.byteLength > 1_900_000) {
+      return Response.json({ error: "The chart is too large to store." }, { status: 502 });
+    }
+    const key = `/recaps/${crypto.randomUUID()}.png`;
+    await env.RECAP_IMAGES.getByName(key).save(png);
+    const imageUrl = new URL(key, url.origin).href;
     return Response.json({
       hasScores: true, date: day, imageUrl,
       card: {
