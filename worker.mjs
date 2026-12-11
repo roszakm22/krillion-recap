@@ -141,7 +141,7 @@ function scoreBar(totals, maxScore, used) {
 }
 
 function tierLegend(used) {
-  const items = [...STYLES].filter(([tier]) => used.has(tier)).map(([, [label, color]]) =>
+  const items = [...STYLES].filter(([tier]) => tier !== null || used.has(tier)).map(([, [label, color]]) =>
     `<span><i style="background:${color}"></i>${label}</span>`).join("");
   return items ? `<footer>${items}</footer>` : "";
 }
