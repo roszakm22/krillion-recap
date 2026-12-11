@@ -19,6 +19,17 @@ const DATE_LABEL = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC", month: "short", day: "numeric", year: "numeric",
 });
 const IMAGE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const HISTORY_START = "2026-12-11";
+
+function mondayOf(day) {
+  const date = new Date(day);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return date.toISOString().slice(0, 10);
+}
+
+function dateLabel(day) {
+  return DATE_LABEL.format(new Date(day));
+}
 
 const ENTITIES = new Map(Object.entries({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -81,7 +92,7 @@ export function collectScores(messages, day) {
     const previous = players.get(sender.id);
     const messageId = String(message.id ?? "");
     if (!previous || created > previous.created || (created === previous.created && messageId > previous.messageId)) {
-      players.set(sender.id, { ...score, name: sender.displayName, created, messageId });
+      players.set(sender.id, { ...score, playerId: sender.id, name: sender.displayName, created, messageId });
     }
     puzzles.set(score.puzzle, players);
   }
@@ -141,7 +152,29 @@ export function renderHtml(puzzles, day, roster = []) {
   const bums = roster.length && latestPuzzle ? `<section class="bums"><header><strong>BUMS</strong>
     <span>PUZZLE #${latestPuzzle.puzzle} · ${missing.length} missing</span></header>
     <p>${missing.length ? missing.map(escapeHtml).join(" · ") : "Everyone posted."}</p></section>` : "";
-  const label = DATE_LABEL.format(new Date(`${day}T00:00:00Z`)).toUpperCase();
+  return chartHtml("DAILY LEADERBOARD", day, dateLabel(day), panels + (legend ? `<footer>${legend}</footer>` : "") + bums);
+}
+
+function renderStandings(title, standings, start, day) {
+  let rank = 1;
+  const rows = standings.map(({ name, total, played, average }, index) => {
+    if (index > 0 && total !== standings[index - 1].total) rank = index + 1;
+    const bar = 100 * total / Math.max(1, standings[0].total);
+    return `<li class="rank-${rank}">
+      <strong>${String(rank).padStart(2, "0")}</strong>
+      <span class="name">${escapeHtml(name)}</span>
+      <span class="track"><span style="width:${bar}%;background:#3ce1cd"></span></span>
+      <strong class="score">${total.toLocaleString("en-US")}</strong>
+      <span class="score">${played}</span><span class="score">${average.toFixed(1)}</span>
+    </li>`;
+  }).join("");
+  const range = start === day ? dateLabel(day) : `${dateLabel(start)} – ${dateLabel(day)}`;
+  return chartHtml(title, day, range, `<section class="standings">
+    <div class="standings-labels"><span></span><span>PLAYER</span><span></span>
+    <span>TOTAL</span><span>PLAYED</span><span>AVG</span></div><ol>${rows}</ol></section>`);
+}
+
+function chartHtml(title, day, label, content) {
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Krillion leaderboard</title>
   <style>
     *{box-sizing:border-box}
@@ -171,9 +204,12 @@ export function renderHtml(puzzles, day, roster = []) {
     .bums{border-left:4px solid #ff847b;margin-top:25px}
     .bums header strong{color:#ff9a91}
     .bums p{font-size:17px;line-height:1.5;margin:0 0 5px}
+    .standings li,.standings-labels{display:grid;grid-template-columns:36px minmax(175px,1fr) 26% 104px 65px 60px;gap:12px}
+    .standings-labels{font-size:15px;color:#9bc0cb;text-align:right;margin-bottom:8px}
+    .standings-labels span:nth-child(2){text-align:left}
   </style>
-  <main><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">DAILY LEADERBOARD</p></div>
-  <time datetime="${day}">${label}</time></header>${panels}${legend ? `<footer>${legend}</footer>` : ""}${bums}</main></html>`;
+  <main><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">${title}</p></div>
+  <time datetime="${day}">${label.toUpperCase()}</time></header>${content}</main></html>`;
 }
 
 export class RecapImage extends DurableObject {
@@ -188,9 +224,77 @@ export class RecapImage extends DurableObject {
     return image && image.expiresAt > Date.now() ? image.png : null;
   }
 
+  // The score ledger uses a separate object instance from the expiring images.
+  async recordAndSummarize(puzzles, day) {
+    const sql = this.ctx.storage.sql;
+    sql.exec(`CREATE TABLE IF NOT EXISTS scores (
+      player_id TEXT NOT NULL, puzzle INTEGER NOT NULL, day TEXT NOT NULL, name TEXT NOT NULL,
+      score INTEGER NOT NULL, created INTEGER NOT NULL, message_id TEXT NOT NULL,
+      PRIMARY KEY (player_id, puzzle)
+    )`);
+    this.ctx.storage.transactionSync(() => {
+      for (const { puzzle, players } of puzzles) {
+        for (const player of players) {
+          sql.exec(`INSERT INTO scores (player_id, puzzle, day, name, score, created, message_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(player_id, puzzle) DO UPDATE SET
+              day=excluded.day, name=excluded.name, score=excluded.score,
+              created=excluded.created, message_id=excluded.message_id
+            WHERE excluded.day < scores.day OR
+              (excluded.day = scores.day AND (excluded.created > scores.created OR
+                (excluded.created = scores.created AND excluded.message_id >= scores.message_id)))`,
+          player.playerId, puzzle, CENTRAL.format(player.created), player.name, player.score, player.created, player.messageId);
+        }
+      }
+    });
+    const weekStart = [HISTORY_START, mondayOf(day)].sort()[1];
+    return [
+      ["WEEKLY LEADERBOARD", weekStart],
+      ["ALL-TIME LEADERBOARD", HISTORY_START],
+    ].map(([title, start]) => ({
+      title,
+      start,
+      standings: sql.exec(`WITH ranked AS (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY created DESC, message_id DESC) AS latest
+          FROM scores WHERE day BETWEEN ? AND ?
+        )
+        SELECT MAX(CASE WHEN latest = 1 THEN name END) AS name, SUM(score) AS total,
+          COUNT(*) AS played, AVG(score) AS average
+        FROM ranked GROUP BY player_id ORDER BY total DESC, name COLLATE NOCASE, player_id`,
+      start, day).toArray(),
+    }));
+  }
+
   async alarm() {
     await this.ctx.storage.deleteAll();
   }
+}
+
+async function makeCard(env, origin, html, altText) {
+  const screenshot = await env.BROWSER.quickAction("screenshot", {
+    html,
+    viewport: { width: 960, height: 1, deviceScaleFactor: 1 },
+    screenshotOptions: { type: "png", fullPage: true },
+  });
+  if (!screenshot.ok || !screenshot.headers.get("Content-Type")?.startsWith("image/png")) {
+    throw new Error("Cloudflare Browser Run did not return a PNG.");
+  }
+  const png = await screenshot.arrayBuffer();
+  if (png.byteLength > 1_900_000) throw new Error("The chart is too large to store.");
+  const key = `/recaps/${crypto.randomUUID()}.png`;
+  await env.RECAP_IMAGES.getByName(key).save(png);
+  const imageUrl = new URL(key, origin).href;
+  return {
+    imageUrl,
+    card: {
+      "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
+      type: "AdaptiveCard",
+      version: "1.2",
+      msteams: { width: "Full" },
+      body: [{ type: "Image", url: imageUrl, size: "Stretch", altText }],
+      actions: [{ type: "Action.OpenUrl", title: "Open full-size chart", url: imageUrl }],
+    },
+  };
 }
 
 export default {
@@ -224,38 +328,37 @@ export default {
       return Response.json({ error: "Expected messages, optional YYYY-MM-DD date, and optional array of roster names." }, { status: 400 });
     }
     const puzzles = collectScores(input.messages, day);
-    if (!puzzles.length) return Response.json({ hasScores: false, date: day });
+    const summaries = [];
+    if (day >= HISTORY_START && day <= CENTRAL.format(new Date())) {
+      const previousDay = new Date(Date.parse(day) - 86_400_000).toISOString().slice(0, 10);
+      const lateScores = previousDay >= HISTORY_START ? collectScores(input.messages, previousDay) : [];
+      try {
+        summaries.push(...await env.RECAP_IMAGES.getByName("score-history").recordAndSummarize(
+          [...lateScores, ...puzzles], day,
+        ));
+      } catch (error) {
+        console.error("Could not save Krillion standings.", error);
+      }
+    }
+    if (!puzzles.length) return Response.json({ hasScores: false, date: day, summaryCards: [] });
 
-    let screenshot;
+    let daily;
     try {
-      screenshot = await env.BROWSER.quickAction("screenshot", {
-        html: renderHtml(puzzles, day, roster),
-        viewport: { width: 960, height: 1, deviceScaleFactor: 1 },
-        screenshotOptions: { type: "png", fullPage: true },
-      });
+      daily = await makeCard(env, url.origin, renderHtml(puzzles, day, roster), `Krillion leaderboard for ${day}`);
     } catch {
       return Response.json({ error: "Cloudflare Browser Run could not render the chart." }, { status: 502 });
     }
-    if (!screenshot.ok || !screenshot.headers.get("Content-Type")?.startsWith("image/png")) {
-      return Response.json({ error: "Cloudflare Browser Run did not return a PNG." }, { status: 502 });
+    const summaryCards = [];
+    for (const { title, start, standings } of summaries) {
+      if (!standings.length) continue;
+      try {
+        const { card } = await makeCard(env, url.origin, renderStandings(title, standings, start, day),
+          `Krillion ${title.toLowerCase()} from ${start} through ${day}`);
+        summaryCards.push(card);
+      } catch (error) {
+        console.error(`Could not render ${title}.`, error);
+      }
     }
-    const png = await screenshot.arrayBuffer();
-    if (png.byteLength > 1_900_000) {
-      return Response.json({ error: "The chart is too large to store." }, { status: 502 });
-    }
-    const key = `/recaps/${crypto.randomUUID()}.png`;
-    await env.RECAP_IMAGES.getByName(key).save(png);
-    const imageUrl = new URL(key, url.origin).href;
-    return Response.json({
-      hasScores: true, date: day, imageUrl,
-      card: {
-        "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
-        type: "AdaptiveCard",
-        version: "1.2",
-        msteams: { width: "Full" },
-        body: [{ type: "Image", url: imageUrl, size: "Stretch", altText: `Krillion leaderboard for ${day}` }],
-        actions: [{ type: "Action.OpenUrl", title: "Open full-size chart", url: imageUrl }],
-      },
-    });
+    return Response.json({ hasScores: true, date: day, ...daily, summaryCards });
   },
 };
