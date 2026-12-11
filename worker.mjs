@@ -1,0 +1,211 @@
+const POINTS = new Map(Object.entries({
+  "⬛": 0, "🫧": 10, "🤡": 15, "🐟": 30, "🦑": 60, "🏮": 85, "🌟": 100,
+}));
+const STYLES = new Map([
+  [10, ["Plankton · 10", "#a9c3d4"]],
+  [15, ["Too Clever · 15", "#f28bc5"]],
+  [30, ["Schooler · 30", "#3ce1cd"]],
+  [60, ["Rare · 60", "#ff847b"]],
+  [85, ["Deep Cut · 85", "#b9a2fb"]],
+  [100, ["One in a Krillion · 100", "#ffc375"]],
+  [null, ["Breakdown unavailable", "#8297a4"]],
+]);
+const CENTRAL = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const DATE_LABEL = new Intl.DateTimeFormat("en-US", {
+  timeZone: "UTC", month: "short", day: "numeric", year: "numeric",
+});
+const IMAGE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const ENTITIES = new Map(Object.entries({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}));
+const HTML_ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ENTITIES.get(character));
+}
+
+function decodeEntities(value) {
+  return value.replace(/&(#x[\da-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (original, entity) => {
+    const code = entity.toLowerCase();
+    if (!code.startsWith("#")) return HTML_ENTITIES[code];
+    const point = code.startsWith("#x") ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+    return point <= 0x10ffff ? String.fromCodePoint(point) : original;
+  });
+}
+
+export function parseScore(body) {
+  let content = body?.content ?? "";
+  if (typeof content !== "string") return null;
+  if (body.contentType === "html") {
+    content = content
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<(blockquote|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+      .replace(/<img\b[^>]*>/gi, tag => {
+        const alt = tag.match(/\s+alt\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+        const symbol = decodeEntities(alt?.[1] ?? alt?.[2] ?? "").trim().replace(/[\ufe0e\ufe0f]/g, "");
+        return POINTS.has(symbol) ? symbol : "";
+      })
+      .replace(/<\/?(?:br|p|div|li)\b[^>]*>/gi, "\n")
+      .replace(/<[^>]*>/g, "");
+    content = decodeEntities(content);
+  }
+  content = content.replace(/\r\n?/g, "\n").replace(/\xa0/g, " ");
+  const match = /^[ \t\n]*Krillion[ \t]+#(\d+)[^\n]*\n[ \t\n]*(\d+)[ \t]*(?:\n|$)/i.exec(content);
+  if (!match) return null;
+  const [puzzle, score] = match.slice(1).map(Number);
+  if (!Number.isSafeInteger(puzzle) || !Number.isSafeInteger(score)) return null;
+  const row = content.slice(match[0].length).split("\n").find(line => line.trim()) ?? "";
+  const symbols = [...row.replace(/[\s\ufe0e\ufe0f]/g, "")];
+  const parts = symbols.map(symbol => POINTS.get(symbol));
+  const breakdown = parts.length === 7 && parts.reduce((sum, points) => sum + points, 0) === score
+    ? parts : null;
+  return { puzzle, score, breakdown };
+}
+
+export function collectScores(messages, day) {
+  const puzzles = new Map();
+  for (const message of messages) {
+    if (!message || message.deletedDateTime || (message.messageType && message.messageType !== "message")) continue;
+    const sender = message.from?.user;
+    const created = Date.parse(message.createdDateTime);
+    if (!sender?.id || typeof sender.displayName !== "string" || !sender.displayName ||
+        !Number.isFinite(created) || CENTRAL.format(created) !== day) continue;
+    const score = parseScore(message.body);
+    if (!score) continue;
+    const players = puzzles.get(score.puzzle) ?? new Map();
+    const previous = players.get(sender.id);
+    const messageId = String(message.id ?? "");
+    if (!previous || created > previous.created || (created === previous.created && messageId > previous.messageId)) {
+      players.set(sender.id, { ...score, name: sender.displayName, created, messageId });
+    }
+    puzzles.set(score.puzzle, players);
+  }
+  return [...puzzles].sort(([a], [b]) => b - a).map(([puzzle, players]) => ({
+    puzzle,
+    players: [...players.values()].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)),
+  }));
+}
+
+export function renderHtml(puzzles, day) {
+  const used = new Set();
+  const panels = puzzles.map(({ puzzle, players }) => {
+    const maxScore = Math.max(1, players[0].score);
+    const average = players.reduce((sum, player) => sum + player.score, 0) / players.length;
+    let rank = 1;
+    const rows = players.map(({ name, score, breakdown }, index) => {
+      if (index > 0 && score !== players[index - 1].score) rank = index + 1;
+      const parts = breakdown?.filter(Boolean).map(points => [points, points]) ?? (score ? [[null, score]] : []);
+      const segments = parts.map(([tier, points]) => {
+        used.add(tier);
+        return `<span style="width:${100 * points / maxScore}%;background:${STYLES.get(tier)[1]}"></span>`;
+      }).join("");
+      return `<li class="${rank === 1 ? "first" : ""}">
+        <strong>${String(rank).padStart(2, "0")}</strong><span class="name">${escapeHtml(name)}</span>
+        <span class="track">${segments}</span><strong class="score">${score.toLocaleString("en-US")}</strong>
+      </li>`;
+    }).join("");
+    const count = players.length === 1 ? "1 player" : `${players.length} players`;
+    return `<section><header><strong>PUZZLE #${puzzle}</strong><span>${count} · ${average.toLocaleString("en-US", { maximumFractionDigits: 1 })} avg</span></header><ol>${rows}</ol></section>`;
+  }).join("");
+  const legend = [...STYLES].filter(([tier]) => used.has(tier)).map(([, [label, color]]) =>
+    `<span><i style="background:${color}"></i>${label}</span>`).join("");
+  const label = DATE_LABEL.format(new Date(`${day}T00:00:00Z`)).toUpperCase();
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Krillion leaderboard</title>
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;background:#071927;color:#eefcff;font:20px Arial,sans-serif}
+    main{width:960px;padding:44px 58px 40px}
+    header{display:flex;justify-content:space-between;align-items:center;gap:16px}
+    .masthead{border-left:8px solid #3ce1cd;padding-left:18px;margin:0 0 39px}
+    h1{font-size:56px;letter-spacing:2px;margin:0}
+    .subtitle{color:#3ce1cd;font-weight:700;letter-spacing:1.5px;margin:7px 0 0}
+    time{font-size:17px;white-space:nowrap}
+    section{margin-top:16px;padding:23px 28px 13px;background:#0e2838;border:1px solid #244957}
+    section header{font-size:18px;padding-bottom:10px}
+    section header span,footer{color:#9bc0cb}
+    ol{list-style:none;margin:0;padding:0}
+    li{display:grid;grid-template-columns:42px minmax(0,1fr) 46% 86px;gap:14px;align-items:center;min-height:56px}
+    li strong{color:#3ce1cd}
+    li.first strong{color:#ffc375}
+    .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .score{text-align:right}
+    .track{display:flex;height:24px;background:#234657}
+    .track span{display:block;height:100%;position:relative}
+    .track span+span::before{content:"";position:absolute;inset:0 auto 0 0;border-left:1px solid #0e2838}
+    footer{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin:22px 0 0;font-size:16px}
+    i{display:inline-block;width:13px;height:13px;margin-right:9px}
+  </style>
+  <main><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">DAILY LEADERBOARD</p></div>
+  <time datetime="${day}">${label}</time></header>${panels}${legend ? `<footer>${legend}</footer>` : ""}</main></html>`;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && /^\/recaps\/[a-f\d-]{36}\.png$/.test(url.pathname)) {
+      const image = await env.RECAP_IMAGES.get(url.pathname.slice(1));
+      const created = Number(image?.customMetadata?.created);
+      if (!image || !Number.isFinite(created) || Date.now() - created >= IMAGE_AGE_MS) {
+        return new Response("Not found", { status: 404 });
+      }
+      return new Response(image.body, {
+        headers: { "Content-Type": "image/png", "Cache-Control": "private, max-age=300" },
+      });
+    }
+    if (request.method !== "POST" || url.pathname !== "/recap") {
+      return new Response("Not found", { status: 404 });
+    }
+    if (!env.RECAP_KEY || request.headers.get("Authorization") !== `Bearer ${env.RECAP_KEY}`) {
+      return new Response("Unauthorized", { status: 401 });
+    }
+
+    let input;
+    try {
+      input = await request.json();
+    } catch {
+      return Response.json({ error: "Expected JSON." }, { status: 400 });
+    }
+    const day = input?.date ?? CENTRAL.format(new Date());
+    if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+        !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day ||
+        !Array.isArray(input?.messages)) {
+      return Response.json({ error: "Expected messages array and optional YYYY-MM-DD date." }, { status: 400 });
+    }
+    const puzzles = collectScores(input.messages, day);
+    if (!puzzles.length) return Response.json({ hasScores: false, date: day });
+
+    let screenshot;
+    try {
+      screenshot = await env.BROWSER.quickAction("screenshot", {
+        html: renderHtml(puzzles, day),
+        viewport: { width: 960, height: 1, deviceScaleFactor: 1 },
+        screenshotOptions: { type: "png", fullPage: true },
+      });
+    } catch {
+      return Response.json({ error: "Cloudflare Browser Run could not render the chart." }, { status: 502 });
+    }
+    if (!screenshot.ok || !screenshot.headers.get("Content-Type")?.startsWith("image/png")) {
+      return Response.json({ error: "Cloudflare Browser Run did not return a PNG." }, { status: 502 });
+    }
+    const key = `recaps/${crypto.randomUUID()}.png`;
+    await env.RECAP_IMAGES.put(key, screenshot.body, {
+      httpMetadata: { contentType: "image/png" },
+      customMetadata: { created: String(Date.now()) },
+    });
+    const imageUrl = new URL(`/${key}`, url.origin).href;
+    return Response.json({
+      hasScores: true, date: day, imageUrl,
+      card: {
+        "$schema": "https://adaptivecards.io/schemas/adaptive-card.json",
+        type: "AdaptiveCard",
+        version: "1.2",
+        msteams: { width: "Full" },
+        body: [{ type: "Image", url: imageUrl, size: "Stretch", altText: `Krillion leaderboard for ${day}` }],
+        actions: [{ type: "Action.OpenUrl", title: "Open full-size chart", url: imageUrl }],
+      },
+    });
+  },
+};
