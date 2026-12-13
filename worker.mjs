@@ -620,6 +620,7 @@ function firstName(raw) {
 }
 
 function dashboardPage(data) {
+  const shrimp = `<svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>`;
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Krillion • Dive log</title><style>
 *{box-sizing:border-box}body{margin:0;color:#eef8ff;background:radial-gradient(ellipse at 70% 0,#0c2a39,transparent 60%),#06111e;font:15px system-ui,sans-serif;min-height:100vh}
@@ -673,8 +674,83 @@ body:has(dialog[open]){overflow:hidden}
 .auditTools,#events>div{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #223d50}
 #events b{color:#47e8dc}#events p{white-space:pre-line;line-height:1.6;width:100%;font-size:14px;color:#c1d7e6;overflow-wrap:anywhere}
 @media(max-width:550px){main>header{flex-wrap:wrap}.syncControls{width:100%;flex-direction:row;align-items:center;justify-content:space-between}.syncControls small{width:100%;text-align:left}}
-</style><main>
-<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
+#diveIntro{display:none}
+@media (prefers-reduced-motion:no-preference){
+  #diveIntro.play{
+    display:grid;place-items:center;position:fixed;inset:0;z-index:10;overflow:hidden;
+    background:radial-gradient(ellipse at 50% 42%,#0d4051,#071d2d 45%,#030c17 90%);
+    animation:surface 1.95s ease-in forwards;
+  }
+  #diveIntro::before{
+    content:"";position:absolute;inset:0;
+    background:repeating-linear-gradient(0deg,#02112233 0 1px,transparent 1px 4px),
+      radial-gradient(#79e7ee29 1px,transparent 1.3px) center/24px 24px;
+    mask-image:radial-gradient(ellipse,#000,transparent 77%);
+  }
+  .ping,.echo,.diveMark{position:absolute;top:42%;left:50%;translate:-50% -50%}
+  .ping,.echo{
+    width:min(76vw,55vh,430px);aspect-ratio:1;border-radius:50%;
+    border:1px solid #5bf8ec;box-shadow:0 0 18px #40faff36,inset 0 0 24px #40faff25;
+    animation:sonar 1.42s .34s ease-out both;
+  }
+  .echo{animation-delay:.58s;border-style:dashed}
+  .diveMark{width:clamp(74px,14vmin,110px);height:auto;filter:drop-shadow(0 0 16px #ff69975c);animation:swim 1.7s both}
+  .diveTitle{position:absolute;top:54%;text-align:center;animation:revealDive .5s .4s both}
+  .diveTitle b{
+    font:900 clamp(30px,9vw,68px)/1 monospace;letter-spacing:.12em;padding-left:.12em;
+    color:#efffff;text-shadow:0 4px #167486,0 7px #06202d;
+  }
+  .diveTitle span{display:block;margin-top:18px;color:#66f3df;font:700 12px monospace;letter-spacing:.22em}
+  .bubble{
+    position:absolute;left:var(--x);top:var(--y);width:var(--size);aspect-ratio:1;
+    border:1px solid #8af8f0aa;border-radius:50%;box-shadow:inset 1px 2px 1px #baffff80;
+    animation:rise 2.4s var(--delay) linear both;
+  }
+  @keyframes rise{from{transform:translate(0,24vh);opacity:0}30%{opacity:.8}to{transform:translate(16px,-32vh);opacity:0}}
+  @keyframes swim{
+    0%{transform:translate(-48vw,16vh) rotate(-22deg) scale(.4);opacity:0}
+    26%{transform:translate(5px,-8px) rotate(7deg);opacity:1}
+    42%{transform:translateY(4px) rotate(-3deg)}
+    82%{transform:translateY(-5px)}
+    100%{transform:translateY(-12px) scale(1.08)}
+  }
+  @keyframes sonar{from{transform:scale(.12);opacity:.95}to{transform:scale(1.65);opacity:0}}
+  @keyframes revealDive{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @keyframes surface{0%,77%{opacity:1}100%{opacity:0;visibility:hidden}}
+}
+</style>
+<div id="diveIntro" aria-hidden="true">
+  <i class="ping"></i><i class="echo"></i>
+  ${Array.from({length:32}, (_,i) =>
+    '<i class="bubble" style="--x:' + ((i*37)%100) + '%;--y:' + ((i*61)%105) +
+    '%;--size:' + (3+i%7) + 'px;--delay:-' + (i%11)/10 + 's"></i>'
+  ).join('')}
+  ${shrimp.replace('<svg ', '<svg class="diveMark" ')}
+  <div class="diveTitle"><b>KRILLION</b><span>DAILY DIVE · #${puzzleNumber(data.today)}</span></div>
+</div>
+<script type="module">
+const intro = document.getElementById('diveIntro');
+function playIntro() {
+  if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return false;
+  try {
+    if (sessionStorage.getItem('krillion.dive')) return false;
+    sessionStorage.setItem('krillion.dive','1');
+  } catch { /* The intro also works when storage is disabled. */ }
+  return true;
+}
+if (playIntro()) {
+  const finish = () => {
+    intro.remove();
+    document.removeEventListener('keydown',finish);
+  };
+  intro.addEventListener('click',finish);
+  document.addEventListener('keydown',finish);
+  intro.classList.add('play');
+  setTimeout(finish,2000);
+} else intro.remove();
+</script>
+<main>
+<header><b>${shrimp}KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
