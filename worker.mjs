@@ -280,7 +280,10 @@ export class RecapImage extends DurableObject {
         }
       }
     });
-    await this.ctx.storage.put("dashboardSync", {time:Date.now(),roster:roster.map(firstName)});
+    const previousRoster = roster.length ? [] : (await this.ctx.storage.get("dashboardSync"))?.roster ?? [];
+    await this.ctx.storage.put("dashboardSync", {
+      time: Date.now(), roster: roster.length ? roster.map(firstName) : previousRoster,
+    });
     const weekStart = [HISTORY_START, mondayOf(day)].sort()[1];
     const knownTiers = [...STYLES.keys()].filter(tier => tier !== null);
     const sums = knownTiers.map(tier => `SUM(COALESCE(json_extract(tiers, '$."${tier}"'), 0)) AS tier_${tier}`).join(", ");
@@ -303,6 +306,38 @@ export class RecapImage extends DurableObject {
         return { name, total, played, average, tiers: [...tiers, [null, total - accounted]] };
       }),
     }));
+  }
+
+  async refreshDashboard() {
+    if (!this.env.DASHBOARD_SYNC_URL) {
+      return { status: "saved", data: await this.dashboard() };
+    }
+    const canSync = await this.ctx.blockConcurrencyWhile(async () => {
+      const last = await this.ctx.storage.get("lastDashboardRefresh");
+      if (last && Date.now() - last < 90_000) return false;
+      await this.ctx.storage.put("lastDashboardRefresh", Date.now());
+      return true;
+    });
+    if (!canSync) return { status: "cooldown", data: await this.dashboard() };
+
+    try {
+      const response = await fetch(this.env.DASHBOARD_SYNC_URL, {
+        method: "POST", redirect: "error",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!response.ok || response.status === 202) throw new Error("No Teams snapshot returned");
+      const input = await response.json();
+      if (!Array.isArray(input?.messages)) throw new Error("Invalid Teams snapshot");
+      const today = CENTRAL.format(new Date());
+      const roster = Array.isArray(input.roster) ? input.roster.filter(name => typeof name === "string") : [];
+      const scores = collectRecentScores(input.messages, today);
+      await this.recordAndSummarize(scores, today, roster);
+      return { status: "synced", data: await this.dashboard() };
+    } catch {
+      return { status: "unavailable", data: await this.dashboard() };
+    }
   }
 
   async dashboard() {
@@ -366,15 +401,33 @@ async function makeCard(env, origin, html, altText) {
   };
 }
 
+function collectRecentScores(messages, through, throughScores = collectScores(messages, through)) {
+  const earlierDays = new Set();
+  for (const message of messages) {
+    const timestamp = Date.parse(message?.createdDateTime);
+    if (!Number.isFinite(timestamp)) continue;
+    const day = CENTRAL.format(timestamp);
+    if (day >= HISTORY_START && day < through) earlierDays.add(day);
+  }
+  return [...[...earlierDays].flatMap(day => collectScores(messages, day)), ...throughScores];
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === "POST" && url.pathname === "/dashboard/refresh") {
+      if (request.headers.get("Origin") !== url.origin) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      const result = await env.RECAP_IMAGES.getByName("score-history").refreshDashboard();
+      return Response.json(result, { headers: { "Cache-Control": "no-store" } });
+    }
     if (request.method === "GET" && ["/","/dashboard","/dashboard/"].includes(url.pathname)) {
       const data = await env.RECAP_IMAGES.getByName("score-history").dashboard();
       return new Response(dashboardPage(data), {headers: {
         "Content-Type":"text/html; charset=utf-8", "Cache-Control":"public, max-age=60",
         "X-Robots-Tag":"noindex, nofollow", "Referrer-Policy":"no-referrer",
-        "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+        "Content-Security-Policy":"default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
       }});
     }
     if (request.method === "GET" && /^\/recaps\/[a-f\d-]{36}\.png$/.test(url.pathname)) {
@@ -407,18 +460,9 @@ export default {
     const puzzles = collectScores(input.messages, day);
     const summaries = [];
     if (day >= HISTORY_START && day <= CENTRAL.format(new Date())) {
-      // Revisit recent posts supplied by Teams, including scores saved before tiers were stored.
-      const messageDays = new Set();
-      for (const message of input.messages) {
-        const timestamp = Date.parse(message?.createdDateTime);
-        if (!Number.isFinite(timestamp)) continue;
-        const posted = CENTRAL.format(timestamp);
-        if (posted >= HISTORY_START && posted < day) messageDays.add(posted);
-      }
-      const lateScores = [...messageDays].flatMap(posted => collectScores(input.messages, posted));
       try {
         summaries.push(...await env.RECAP_IMAGES.getByName("score-history").recordAndSummarize(
-          [...lateScores, ...puzzles], day, roster,
+          collectRecentScores(input.messages, day, puzzles), day, roster,
         ));
       } catch (error) {
         console.error("Could not save Krillion standings.", error);
@@ -501,8 +545,13 @@ body:has(dialog[open]){overflow:hidden}
 #profile .mix div{display:flex;justify-content:space-between;gap:5px}
 .player:after{content:'View profile  ↗';float:right;font:12px/1.5 monospace;color:#56e1d6}
 @media(max-width:550px){#profileBody,#profile header{padding:14px}.metrics{gap:5px}.metrics div{padding:8px}.metrics small{font-size:11px}.metrics b{font-size:18px}#profile .mix{grid-template-columns:1fr}}
+.syncControls{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;justify-content:flex-end}
+.syncControls small{max-width:none}.syncControls button:disabled{opacity:.65;cursor:progress}
+.refreshStatus{color:#9dc7d9;font-size:13px;margin-top:8px}.refreshStatus:empty{display:none}
+@media(max-width:550px){.syncControls{flex-direction:column;align-items:flex-end;gap:5px}.syncControls small{font-size:10px}}
 </style><main>
-<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><small id="sync"></small></header>
+<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><div class="syncControls"><small id="sync"></small><button id="refresh" type="button">Force update</button></div></header>
+<p id="refreshStatus" role="status" class="refreshStatus"></p>
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
@@ -515,18 +564,52 @@ body:has(dialog[open]){overflow:hidden}
 <button type="button" id="profileClose" autofocus aria-label="Close profile">×</button></header>
 <div id="profileBody"></div>
 </dialog><script>
-const data=${JSON.stringify(data).replace(/</g,"\\u003c")};
+let data=${JSON.stringify(data).replace(/</g,"\\u003c")};
 const $=id=>document.getElementById(id), tabs=[...document.querySelectorAll('nav button')];
 const colors=['#a9c3d4','#f28bc5','#3ce1cd','#ff847b','#b9a2fb','#ffc375','#617689'];
 const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:null,fmt=x=>x==null?'—':String(Math.round(x*10)/10);
 const date=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
-const today=data.today, players=data.players;
+let today=data.today, players=data.players;
 let range=2,selected=-1;
-$('sync').textContent=data.sync?'Last sync · '+new Date(data.sync).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Last sync unavailable';
-$('date').textContent=new Date(today).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
 $('tiers').innerHTML=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'].map((t,i)=>'<span style="color:'+colors[i]+'">■ '+t+'</span>').join('');
-players.forEach((p,i)=>{p.id=i;$('pick').add(new Option(p.label,i))});
+function loadDashboard() {
+ today=data.today;
+ players=data.players;
+ $('sync').textContent=data.sync?'Last sync · '+new Date(data.sync).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Last sync unavailable';
+ $('date').textContent=new Date(today).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
+ $('pick').textContent='';
+ players.forEach((player,index)=>{
+  player.id=index;
+  $('pick').add(new Option(player.label,index));
+ });
+}
+loadDashboard();
+$('refresh').onclick=async()=>{
+ const button=$('refresh'), status=$('refreshStatus');
+ button.disabled=true;
+ status.textContent='Checking for scores…';
+ try {
+  const response=await fetch('/dashboard/refresh',{method:'POST',cache:'no-store'});
+  if(!response.ok)throw new Error('Refresh failed');
+  const result=await response.json();
+  const selectedName=players[selected]?.label;
+  data=result.data;
+  loadDashboard();
+  selected=players.findIndex(player=>player.label===selectedName);
+  draw();
+  status.textContent={
+   synced:'Scores updated from Teams.',
+   saved:'Showing the latest saved scores. New posts appear after the scheduled sync.',
+   cooldown:'Showing the latest saved scores. Try again in a minute if a score is still missing.',
+   unavailable:'Teams sync was unavailable. Showing the latest saved scores.',
+  }[result.status];
+ } catch {
+  status.textContent='Could not refresh scores. Try again.';
+ } finally {
+  button.disabled=false;
+ }
+};
 function draw(){
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===range));
  const start=[today,data.monday,''][range];
