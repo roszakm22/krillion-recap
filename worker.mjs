@@ -658,6 +658,14 @@ body:has(dialog[open]){overflow:hidden}
 #profile header{position:sticky;top:0;z-index:1;background:linear-gradient(105deg,#113447,#0c2133);padding:16px 22px}
 #profileName{font-size:28px;overflow-wrap:anywhere}
 #profileClose{font:24px/1 system-ui;width:42px;height:42px;flex:none;padding:0}
+#duel{margin:18px 0;padding:14px;background:#061522;border:1px solid #254657;border-radius:12px}
+#duel select{max-width:100%}
+#duel .record{display:flex;justify-content:space-between;gap:6px;align-items:center;text-align:center;margin:16px 0 8px}
+#duel .record div{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px}
+#duel strong{display:block;font:700 26px monospace}
+#duel details{margin-top:12px;font-size:13px}
+#duel summary{cursor:pointer;color:#a4c7d7}
+#duel th{overflow-wrap:anywhere}
 #profileBody{padding:20px 22px;font-variant-numeric:tabular-nums}
 #profile h3{font-size:16px;margin:21px 0 10px}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
@@ -1033,6 +1041,7 @@ function profileContent(player){
  return '<div class="metrics">'+metrics.map(([label,v])=>'<div><small>'+label+'</small><b>'+v+'</b></div>').join('')+'</div>'+
   '<p class="comparison"><b class="teal">#'+rank+'</b> by total points · '+wins+' first-place finish'+(wins===1?'':'es')+' including ties</p>'+
   '<small>Win rate counts puzzles with 2+ players. Podiums count top-three finishes with 3+ players. Best rebound is the biggest gain between consecutive puzzles. Today stays open until midnight CT.</small>'+
+  matchupPicker(player)+
   '<h3>Score history</h3><div class="legend"><span class="teal">━ '+player.label+'</span><span class="pink">┄ Group average</span></div>'+
   trendChart(recent)+
   '<small>'+ (fmt(Math.abs(difference))==='0'?'Level with the group average':fmt(Math.abs(difference))+' points '+(difference>0?'above':'below')+' the group average')+' across the same puzzles.</small>'+
@@ -1056,6 +1065,42 @@ function trendChart(recent){
  }
  return svg+'</svg>';
 }
+function matchupPicker(player){
+ const others=players.filter(p=>p.id!==player.id&&p.games.length)
+  .sort((a,b)=>a.label.localeCompare(b.label));
+ if(!others.length)return '';
+ return '<div id="duel"><div class="row"><label for="opponent"><b>Head-to-head</b></label>'+
+  '<select id="opponent"><option value="">Pick a teammate</option>'+
+  others.map(p=>'<option value="'+p.id+'">'+p.label+'</option>').join('')+
+  '</select></div><div id="matchup" aria-live="polite"></div></div>';
+}
+function matchup(player,opponent){
+ const otherScores=new Map(opponent.games.map(g=>[g[2],g[1]]));
+ const rounds=player.games.filter(g=>otherScores.has(g[2]))
+  .map(([,score,id])=>({id,score,other:otherScores.get(id)}));
+ const count=rounds.length;
+ if(!count)return '<p class="comparison">No shared puzzles yet.</p>';
+ const wins=rounds.filter(r=>r.score>r.other).length;
+ const losses=rounds.filter(r=>r.score<r.other).length;
+ const ties=count-wins-losses;
+ const mean=fmt(avg(rounds.map(r=>r.score)));
+ const otherMean=fmt(avg(rounds.map(r=>r.other)));
+ const record=(label,value,color,average)=>'<div class="'+color+'">'+label+'<strong>'+value+'</strong><small>'+average+'</small></div>';
+ const rows=rounds.reverse().map(r=>'<tr><td>#'+r.id+'</td><td class="'+(r.score>r.other?'teal':'')+'">'+r.score+
+  '</td><td class="'+(r.other>r.score?'pink':'')+'">'+r.other+'</td></tr>').join('');
+ return '<div class="record">'+record(player.label,wins,'teal',mean+' avg')+
+  record('Ties',ties,'','—')+record(opponent.label,losses,'pink',otherMean+' avg')+'</div>'+
+  '<div class="bar">'+[wins,ties,losses].map((n,i)=>'<i style="width:'+100*n/count+'%;background:'+
+   ['#47e8dc','#829bad','#ff779a'][i]+'"></i>').join('')+'</div>'+
+  '<small>Wins across '+count+' shared puzzle'+(count===1?'':'s')+' · All time</small>'+
+  '<details><summary>Score by puzzle</summary><table><thead><tr><th>Puzzle</th><th>'+player.label+
+  '</th><th>'+opponent.label+'</th></tr></thead><tbody>'+rows+'</tbody></table></details>';
+}
+$('profileBody').onchange=e=>{
+ if(e.target.id!=='opponent')return;
+ const value=e.target.value;
+ $('matchup').innerHTML=value===''?'':matchup(players[selected],players[Number(value)]);
+};
 const profile=$('profile');
 $('profileClose').onclick=()=>profile.close();
 profile.onclick=e=>{if(e.target===profile)profile.close()};
