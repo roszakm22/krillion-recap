@@ -254,7 +254,7 @@ export class RecapImage extends DurableObject {
   }
 
   // The score ledger uses a separate object instance from the expiring images.
-  async recordAndSummarize(puzzles, day) {
+  async recordAndSummarize(puzzles, day, roster = []) {
     const sql = this.ctx.storage.sql;
     sql.exec(`CREATE TABLE IF NOT EXISTS scores (
       player_id TEXT NOT NULL, puzzle INTEGER NOT NULL, day TEXT NOT NULL, name TEXT NOT NULL,
@@ -280,6 +280,7 @@ export class RecapImage extends DurableObject {
         }
       }
     });
+    await this.ctx.storage.put("dashboardSync", {time:Date.now(),roster:roster.map(firstName)});
     const weekStart = [HISTORY_START, mondayOf(day)].sort()[1];
     const knownTiers = [...STYLES.keys()].filter(tier => tier !== null);
     const sums = knownTiers.map(tier => `SUM(COALESCE(json_extract(tiers, '$."${tier}"'), 0)) AS tier_${tier}`).join(", ");
@@ -302,6 +303,35 @@ export class RecapImage extends DurableObject {
         return { name, total, played, average, tiers: [...tiers, [null, total - accounted]] };
       }),
     }));
+  }
+
+  async dashboard() {
+    const sql = this.ctx.storage.sql;
+    const meta = await this.ctx.storage.get("dashboardSync");
+    const rows = sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").toArray().length
+      ? sql.exec("SELECT player_id,name,day,puzzle,score,tiers FROM scores WHERE day>=? ORDER BY day,puzzle,created", HISTORY_START).toArray() : [];
+    const players = new Map();
+    for (const row of rows) {
+      const p = players.get(row.player_id) || { games: [] };
+      p.label = firstName(row.name);
+      const tiers = JSON.parse(row.tiers || "{}");
+      p.games.push([row.day,row.score,row.puzzle,...[10,15,30,60,85,100].map(k=>Number(tiers?.[k])||0)]);
+      players.set(row.player_id,p);
+    }
+    const today = CENTRAL.format(new Date());
+    const unseen = [...(meta?.roster || [])];
+    for (const player of players.values()) {
+      const i = unseen.findIndex(label => label.toLowerCase() === player.label.toLowerCase());
+      if (i >= 0) unseen.splice(i,1);
+    }
+    const cards = [...players.values(), ...unseen.map(label => ({label,games:[]}))];
+    const labels = new Map();
+    for (const p of cards) {
+      const n = (labels.get(p.label)||0)+1;
+      labels.set(p.label,n);
+      if(n>1) p.label += " "+n;
+    }
+    return { today, monday:mondayOf(today), sync:meta?.time||null, size:meta?.roster?.length||15, players:cards };
   }
 
   async alarm() {
@@ -339,6 +369,14 @@ async function makeCard(env, origin, html, altText) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === "GET" && ["/","/dashboard","/dashboard/"].includes(url.pathname)) {
+      const data = await env.RECAP_IMAGES.getByName("score-history").dashboard();
+      return new Response(dashboardPage(data), {headers: {
+        "Content-Type":"text/html; charset=utf-8", "Cache-Control":"public, max-age=60",
+        "X-Robots-Tag":"noindex, nofollow", "Referrer-Policy":"no-referrer",
+        "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+      }});
+    }
     if (request.method === "GET" && /^\/recaps\/[a-f\d-]{36}\.png$/.test(url.pathname)) {
       const png = await env.RECAP_IMAGES.getByName(url.pathname).read();
       if (!png) return new Response("Not found", { status: 404 });
@@ -380,7 +418,7 @@ export default {
       const lateScores = [...messageDays].flatMap(posted => collectScores(input.messages, posted));
       try {
         summaries.push(...await env.RECAP_IMAGES.getByName("score-history").recordAndSummarize(
-          [...lateScores, ...puzzles], day,
+          [...lateScores, ...puzzles], day, roster,
         ));
       } catch (error) {
         console.error("Could not save Krillion standings.", error);
@@ -410,3 +448,118 @@ export default {
     return Response.json({ hasScores: true, date: day, ...daily, summaryCards });
   },
 };
+
+function firstName(raw) {
+  const name = raw.normalize("NFKC").trim();
+  if (/@|https?:|\d/i.test(name)) return "Player";
+  const token = (name.includes(",") ? name.split(",")[1] : name).trim().split(/\s+/)[0];
+  return /^\p{L}[\p{L}\p{M}'’-]{0,29}$/u.test(token) ? token : "Player";
+}
+
+function dashboardPage(data) {
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krillion • Dive log</title><style>
+*{box-sizing:border-box}body{margin:0;color:#eef8ff;background:radial-gradient(ellipse at 70% 0,#0c2a39,transparent 60%),#06111e;font:15px system-ui,sans-serif;min-height:100vh}
+main{max-width:1130px;margin:auto;padding:24px}header,.row,.tabs,.stats,.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #254151;padding-bottom:18px}header b{font:bold 23px monospace;letter-spacing:3px}header svg{vertical-align:middle;margin-right:10px}
+small,.micro,.tag,footer{font:12px/1.5 ui-monospace,monospace;color:#99b5c8}.micro,.tag{text-transform:uppercase;letter-spacing:1.3px}.teal{color:#47e8dc}.pink{color:#ff779a}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1.4px}h2{font-size:20px;letter-spacing:-.6px}
+.top{margin:25px 0 18px}.stats,.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.grid{grid-template-columns:repeat(3,1fr)}
+section,article,.player{border:1px solid #223d50;border-radius:13px;background:#0b1c2b;padding:18px}article{background:linear-gradient(125deg,#102839,#0a1c2c)}
+article strong{display:block;font-size:28px;letter-spacing:-1px;margin:5px 0}section{margin:14px 0 24px;padding:22px}
+button,select{background:#102a3c;color:#c0d6e3;border:1px solid #294657;border-radius:7px;padding:9px 13px;font:600 13px system-ui;cursor:pointer}
+button:hover,select:hover{border-color:#59d3d9}button:focus-visible,select:focus-visible{outline:2px solid #ffe08d}
+.tabs{gap:3px;background:#061522;padding:4px;border:1px solid #233c4e;border-radius:10px}.tabs button{border:none;background:transparent}
+.tabs [aria-pressed=true]{background:#50e3d7;color:#06242b}.plot{margin:14px 0 5px;position:relative;background:repeating-linear-gradient(0deg,#12314633 0 1px,transparent 1px 4px)}
+.plot svg{display:block;width:100%}.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font:13px monospace;color:#aac4d5}
+.player{color:inherit;text-align:left;font-size:16px;font-weight:500}.player[aria-pressed=true]{border-color:#ff779a;background:#192539}
+.player strong{font-size:24px}.player .row{gap:5px}.tag{font-size:10px;letter-spacing:.6px}.rank{margin-right:9px;color:#8ea7bc;font:bold 14px monospace}
+.bar{height:7px;display:flex;overflow:hidden;border-radius:4px;background:#23384a;margin:12px 0}.detail{border-top:1px solid #244050;margin-top:17px;padding-top:16px}
+.detail .row{flex-wrap:wrap}.detail small{display:block}.detail b{font-size:17px}.detail svg{width:125px;height:40px}
+footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tiers{margin-top:14px;font-size:12px}.grid{margin-top:14px}
+@media(max-width:800px){.grid,.stats{grid-template-columns:1fr 1fr}main{padding:16px}.top{flex-wrap:wrap}.row{flex-wrap:wrap}section,article{padding:14px}header small{max-width:46%;text-align:right}.micro{font-size:10px}article strong{font-size:23px}}
+@media(max-width:550px){.grid{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1}.stats{gap:8px}header b{font-size:17px;letter-spacing:1px}article small{font-size:11px}.detail .row{justify-content:flex-start;gap:14px 22px}.tag{font-size:10px}}
+</style><main>
+<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><small id="sync"></small></header>
+<div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
+<div class="stats" id="stats"></div>
+<section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
+<div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player to explore</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
+<div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
+<footer>Central time · History since Dec 11, 2026. Activity and submissions reflect saved scores at recap time. Late posts appear after the next sync. Roster updates at recap time. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
+</main><script>
+const data=${JSON.stringify(data).replace(/</g,"\\u003c")};
+const $=id=>document.getElementById(id), tabs=[...document.querySelectorAll('nav button')];
+const colors=['#a9c3d4','#f28bc5','#3ce1cd','#ff847b','#b9a2fb','#ffc375','#617689'];
+const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:null,fmt=x=>x==null?'—':String(Math.round(x*10)/10);
+const date=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
+const today=data.today, players=data.players;
+let range=2,selected=-1;
+$('sync').textContent=data.sync?'Last sync · '+new Date(data.sync).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Last sync unavailable';
+$('date').textContent=new Date(today).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
+$('tiers').innerHTML=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'].map((t,i)=>'<span style="color:'+colors[i]+'">■ '+t+'</span>').join('');
+players.forEach((p,i)=>{p.id=i;$('pick').add(new Option(p.label,i))});
+function draw(){
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===range));
+ const start=[today,data.monday,''][range];
+ const ranked=players.map(p=>{
+  const games=p.games.filter(g=>g[0]>=start), scores=games.map(g=>g[1]),last=p.games.at(-1)?.[0],gap=last?days(today,last):Infinity;
+  return {...p,games,scores,total:sum(scores),mean:avg(scores),gap,last};
+ }).sort((a,b)=>b.total-a.total||b.games.length-a.games.length);
+ const all=ranked.flatMap(p=>p.scores), high=Math.max(1,...ranked.map(p=>p.total)),gap=Math.min(...ranked.map(p=>p.gap)),count=ranked.filter(p=>!p.gap).length;
+ const stats=[['Group activity',!isFinite(gap)?'No data':gap>=4?'Asleep':gap>=2?'Quiet':'Active',isFinite(gap)?'Last score · '+date(ranked.find(p=>p.gap===gap).last):'Waiting for scores'],['Today’s players',count+' / '+data.size,fmt(100*count/data.size)+'% participation'],['Mean score',fmt(avg(all)),tabs[range].textContent],['Best score',all.length?Math.max(...all):'—',all.length?ranked.filter(p=>p.scores.includes(Math.max(...all))).map(p=>p.label).join(', '):'No scores']];
+ $('stats').innerHTML=stats.map(([a,b,c],i)=>'<article><div class="micro">'+a+'</div><strong class="'+(!i?'teal':'')+'">'+b+'</strong><small>'+c+'</small></article>').join('');
+ if(selected<0&&ranked.length)selected=ranked[0].id;
+ $('pick').value=selected;
+ const p=ranked.find(p=>p.id===selected);
+ $('sample').textContent=all.length+' scores · '+ranked.filter(p=>p.games.length).length+' players · 50-point bins';
+ $('legend').innerHTML='';$('detail').hidden=!p;
+ if(!all.length)$('plot').innerHTML='<div class="empty">No scores recorded for this period yet.</div>';
+ else chart(all,p);
+ if(p) detail(p);
+ const order=$('sort').selectedIndex;
+ $('cards').innerHTML=[...ranked].sort((a,b)=>order===2?a.label.localeCompare(b.label):order===1?(b.mean??-1)-(a.mean??-1):0).map(q=>{
+  const rank=1+ranked.filter(a=>a.total>q.total).length,played=q.games.length;
+  const parts=colors.slice(0,6).map((_,i)=>sum(q.games.map(g=>g[i+3])));parts.push(q.total-sum(parts));
+  return '<button class="player" aria-pressed="'+(q.id===selected)+'" data-id="'+q.id+'"><div class="row"><b><span class="rank" style="color:'+(['#ffcd68','#ccd8e5','#e79960'][rank-1]&&played?['#ffcd68','#ccd8e5','#e79960'][rank-1]:'#8ea7bc')+'">'+(played?'#'+rank:'—')+'</span>'+q.label+'</b><span class="tag '+(!q.gap?'teal':q.gap>=4?'pink':'')+'">● '+(!q.last?'No scores':!q.gap?'Submitted':q.gap>=4?'Inactive':'Pending')+'</span></div><div class="bar">'+parts.map((v,i)=>'<i style="width:'+100*v/high+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="row"><strong>'+ (played?q.total.toLocaleString():'—')+' <small>pts</small></strong><small>'+fmt(q.mean)+' avg · '+played+' plays</small></div><small>'+(q.last?'Last score · '+date(q.last):'No recorded scores')+'</small></button>';
+ }).join('');
+}
+function chart(scores,p){
+ const w=Math.max(240,$('plot').clientWidth), h=184, right=w-18;
+ const max=Math.max(700,Math.min(1000,Math.ceil(Math.max(...scores)/50)*50)),x=v=>18+Math.min(max,v)/max*(w-36);
+ const bins=Array(max/50).fill(0);scores.forEach(v=>bins[Math.min(bins.length-1,Math.floor(v/50))]++);
+ const peak=Math.max(...bins),y=n=>h-137*n/peak;
+ let svg='<svg role="img" aria-label="Score counts by 50-point interval" width="'+w+'" height="212" font-family="monospace" font-size="11" fill="#9cb8c9"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#35dbe8" stop-opacity=".38"/><stop offset="1" stop-color="#35dbe8" stop-opacity=".02"/></linearGradient></defs>';
+ for(let i=0;i<=max;i+=w<440?200:100)svg+='<path d="M'+x(i)+' 36V184" stroke="#183747"/><text text-anchor="middle" x="'+x(i)+'" y="202">'+i+'</text>';
+ let line='M18 184';
+ bins.forEach((n,i)=>{
+  const a=x(i*50),b=x((i+1)*50),mid=(a+b)/2;
+  svg+='<rect x="'+(a+1)+'" y="'+y(n)+'" width="'+(b-a-2)+'" height="'+(h-y(n))+'" fill="#42e4f3" opacity=".18"><title>'+i*50+'–'+((i+1)*50-(i===bins.length-1?0:1))+' points · '+n+' scores</title></rect>';
+  line+=' C'+a+' '+y(bins[i-1]||0)+' '+a+' '+y(n)+' '+mid+' '+y(n);
+ });
+ line+=' Q'+right+' 184 '+right+' 184';
+ svg+='<path d="'+line+'" fill="url(#fill)" stroke="#44d9ec" stroke-width="2"/><path stroke="#aabecf" stroke-dasharray="4 5" d="M'+x(avg(scores))+' 32V184"/>';
+ if(p.mean!=null){
+  const a=x(p.mean),b=Math.max(44,Math.min(w-44,a));
+  svg+='<path stroke="#ff779a" stroke-width="2" d="M'+a+' 29V184"/><circle cx="'+a+'" cy="29" r="4" fill="#ff779a"/><text fill="#ff91ac" text-anchor="middle" x="'+b+'" y="16">'+fmt(p.mean)+' pts</text>';
+ }
+ $('plot').innerHTML=svg+'</svg>';
+ $('legend').innerHTML='<span class="teal">━ Score frequency</span><span>┄ Group mean '+fmt(avg(scores))+'</span><span class="pink">● '+p.label+' mean '+fmt(p.mean)+'</span>';
+}
+function detail(p){
+ const dates=[...new Set(p.games.map(g=>g[0]))];let run=0,longest=0;
+ dates.forEach((d,i)=>{run=i&&days(d,dates[i-1])===1?run+1:1;longest=Math.max(longest,run)});
+ const a=p.scores, min=Math.min(...a),max=Math.max(...a);
+ const points=a.map((v,i)=>(4+i*116/Math.max(1,a.length-1))+','+(35-(v-min)*30/Math.max(1,max-min))).join(' ');
+ const items=[['Average',fmt(p.mean)],['Best',a.length?max:'—'],['Low',a.length?min:'—'],['Best streak',longest+'d'],['Known 100s',sum(p.games.map(g=>g[8]))/100]];
+ $('detail').innerHTML='<div class="row"><b class="pink">'+p.label+'</b>'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+(a.length>1?'<svg viewBox="0 0 125 40"><title>Scores in order · '+a.join(', ')+'</title><polyline fill="none" stroke="#47e8dc" stroke-width="2" points="'+points+'"/></svg>':'')+'</div>';
+}
+tabs.forEach((b,i)=>b.onclick=()=>{range=i;draw()});
+$('sort').onchange=draw;
+$('pick').onchange=()=>{selected=+$('pick').value;draw()};
+$('cards').onclick=e=>{const b=e.target.closest('button');if(b){selected=+b.dataset.id;draw();$('pick').focus({preventScroll:true});$('pick').closest('section').scrollIntoView({block:'nearest'})}};
+let width=innerWidth;window.onresize=()=>{if(width!==innerWidth){width=innerWidth;draw()}};
+draw();
+</script></html>`;
+}
