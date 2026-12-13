@@ -347,14 +347,14 @@ export class RecapImage extends DurableObject {
     return sql;
   }
 
-  async logEvent(source, summary, id = crypto.randomUUID()) {
+  async logEvent(source, summary, id = crypto.randomUUID(), occurred = Date.now()) {
     const sql = this.auditTable();
-    sql.exec("INSERT OR IGNORE INTO audit_events VALUES (?,?,?,?)", id, Date.now(), source, summary);
+    sql.exec("INSERT OR IGNORE INTO audit_events VALUES (?,?,?,?)", id, occurred, source, summary);
     sql.exec("DELETE FROM audit_events WHERE occurred < ? OR rowid IN (SELECT rowid FROM audit_events ORDER BY rowid DESC LIMIT -1 OFFSET 500)", Date.now()-30*86400000);
   }
 
   async events() {
-    return this.auditTable().exec("SELECT occurred,source,summary FROM audit_events WHERE occurred >= ? ORDER BY rowid DESC LIMIT 500", Date.now()-30*86400000).toArray();
+    return this.auditTable().exec("SELECT occurred,source,summary FROM audit_events WHERE occurred >= ? ORDER BY occurred DESC,rowid DESC LIMIT 500", Date.now()-30*86400000).toArray();
   }
 
   async refreshDashboard() {
@@ -371,7 +371,7 @@ export class RecapImage extends DurableObject {
       invalidSnapshot: "Teams returned an invalid snapshot.",
       storageFailed: "Failed to save scores.",
     };
-    await this.logEvent("Force update", description[result.status] + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id);
+    await this.logEvent("Force update", description[result.status] + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id, start).catch(() => console.error("Refresh audit failed"));
     return result;
   }
 
@@ -511,11 +511,12 @@ export default {
           if (names.length) parts.push(label + " · " + names.join(", "));
         }
         if (!details.decisions.length) parts.push("DM loop skipped.");
-        if (details.wake === "Succeeded") parts.push("Wake listener enabled.");
+        if (!details.decisions.some(item => item?.decision === "sent")) parts.push("No DMs sent.");
+        parts.push(details.wake === "Succeeded" ? "Wake listener enabled." : "Wake activation skipped.");
       } else if (payload.flow === "wake") {
         parts.push(details.sent === "Succeeded" ? "Group wake message sent." : "Wake message skipped.");
       } else if (payload.flow === "cards") {
-        parts.push("Teams accepted the " + (details.kind === "daily" ? "daily recap." : "summary cards."));
+        parts.push("Teams accepted the " + (details.kind === "daily" ? "daily recap." : "daily recap and its summary cards."));
       } else return new Response("Invalid event",{status:400});
       await ledger.logEvent({reminders:"Reminders",wake:"Wake listener",cards:"Group chat"}[payload.flow],
         parts.join("\n"), payload.flow + "-" + payload.run + "-" + (details.kind || ""));
@@ -673,7 +674,7 @@ body:has(dialog[open]){overflow:hidden}
 #events b{color:#47e8dc}#events p{white-space:pre-line;line-height:1.6;width:100%;font-size:14px;color:#c1d7e6;overflow-wrap:anywhere}
 @media(max-width:550px){main>header{flex-wrap:wrap}.syncControls{width:100%;flex-direction:row;align-items:center;justify-content:space-between}.syncControls small{width:100%;text-align:left}}
 </style><main>
-<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit">Audit</button><button id="refresh" type="button">Force update</button></div></header>
+<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
@@ -683,9 +684,10 @@ body:has(dialog[open]){overflow:hidden}
 <footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="audit" aria-labelledby="auditHeading">
-<header><div><h2 id="auditHeading">Activity log</h2><small>Central time · Last 500 events within 30 days</small></div>
+<header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
 <button id="closeAudit" aria-label="Close audit">×</button></header>
 <div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
+<small>Completed flow reports show Teams acceptance. Failed or interrupted runs may only appear in Power Automate.</small>
 <div id="events" aria-live="polite"></div></dialog>
 <dialog id="profile" aria-labelledby="profileName">
 <header><div><div class="micro teal">Player profile · All time</div><h2 id="profileName"></h2></div>
