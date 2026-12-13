@@ -312,6 +312,15 @@ export class RecapImage extends DurableObject {
     if (!this.env.DASHBOARD_SYNC_URL) {
       return { status: "saved", data: await this.dashboard() };
     }
+    let callback;
+    try {
+      callback = new URL(this.env.DASHBOARD_SYNC_URL.trim());
+      if (callback.protocol !== "https:" || !callback.pathname.endsWith("/invoke") ||
+          !callback.searchParams.get("sig")) throw new Error("Invalid signed callback");
+    } catch {
+      return { status: "invalidCallback", data: await this.dashboard() };
+    }
+
     const canSync = await this.ctx.blockConcurrencyWhile(async () => {
       const last = await this.ctx.storage.get("lastDashboardRefresh");
       if (last && Date.now() - last < 90_000) return false;
@@ -320,23 +329,28 @@ export class RecapImage extends DurableObject {
     });
     if (!canSync) return { status: "cooldown", data: await this.dashboard() };
 
+    let failure = "callbackConnection";
     try {
-      const response = await fetch(this.env.DASHBOARD_SYNC_URL, {
-        method: "POST", redirect: "error",
+      const response = await fetch(callback, {
+        method: "POST", redirect: "manual",
         headers: { "Content-Type": "application/json" },
         body: "{}",
         signal: AbortSignal.timeout(25_000),
       });
-      if (!response.ok || response.status === 202) throw new Error("No Teams snapshot returned");
+      if (!response.ok || response.status === 202) {
+        return { status: "callbackHttp", httpStatus: response.status, data: await this.dashboard() };
+      }
+      failure = "invalidSnapshot";
       const input = await response.json();
       if (!Array.isArray(input?.messages)) throw new Error("Invalid Teams snapshot");
       const today = CENTRAL.format(new Date());
       const roster = Array.isArray(input.roster) ? input.roster.filter(name => typeof name === "string") : [];
       const scores = collectRecentScores(input.messages, today);
+      failure = "storageFailed";
       await this.recordAndSummarize(scores, today, roster);
       return { status: "synced", data: await this.dashboard() };
     } catch {
-      return { status: "unavailable", data: await this.dashboard() };
+      return { status: failure, data: await this.dashboard() };
     }
   }
 
@@ -602,7 +616,11 @@ $('refresh').onclick=async()=>{
    synced:'Scores updated from Teams.',
    saved:'Showing the latest saved scores. New posts appear after the scheduled sync.',
    cooldown:'Showing the latest saved scores. Try again in a minute if a score is still missing.',
-   unavailable:'Teams sync was unavailable. Showing the latest saved scores.',
+   invalidCallback:'The Teams callback is missing its signature. Showing saved scores.',
+   callbackConnection:'Could not connect to Power Automate. Showing saved scores.',
+   callbackHttp:'Power Automate returned HTTP '+result.httpStatus+'. Showing saved scores.',
+   invalidSnapshot:'Power Automate returned an invalid score response. Showing saved scores.',
+   storageFailed:'Could not save the new scores. Showing saved scores.',
   }[result.status];
  } catch {
   status.textContent='Could not refresh scores. Try again.';
