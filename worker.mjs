@@ -361,8 +361,10 @@ export class RecapImage extends DurableObject {
     const id = crypto.randomUUID();
     const start = Date.now();
     const result = await this.pullScores();
+    const puzzle = puzzleNumber(result.data.today);
+    const saved = result.data.players.filter(player => player.games.some(game => game[2] === puzzle)).length;
     const description = {
-      synced: "Teams returned " + (result.matched ?? 0) + " matching scores. Roster size " + result.data.size + ".",
+      synced: `Puzzle #${puzzle} · ${saved} players saved. Latest Teams batch included ${result.currentMatches} of those players. Roster size ${result.data.size}.`,
       cooldown: "Skipped Teams read during the 90-second cooldown.",
       saved: "Loaded saved scores. Sync connection missing.",
       invalidCallback: "Invalid Teams callback.",
@@ -415,7 +417,14 @@ export class RecapImage extends DurableObject {
       const scores = collectRecentScores(input.messages, today);
       failure = "storageFailed";
       await this.recordAndSummarize(scores, today, roster);
-      return { status: "synced", matched: scores.reduce((n,group)=>n+group.players.length,0), data: await this.dashboard() };
+      const data = await this.dashboard();
+      const current = scores.find(group => group.puzzle === puzzleNumber(data.today));
+      return {
+        status: "synced",
+        matched: scores.reduce((count, group) => count + group.players.length, 0),
+        currentMatches: current?.players.length ?? 0,
+        data,
+      };
     } catch {
       return { status: failure, data: await this.dashboard() };
     }
