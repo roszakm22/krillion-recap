@@ -22,6 +22,17 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const WEEKDAY_ACCENTS = ["#ffce67", "#3ce1cd", "#93dbfc", "#b9a2fb", "#ffc375", "#f28bc5", "#ff847b"];
 const IMAGE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const HISTORY_START = "2026-12-11";
+const PUZZLE_ANCHOR = Date.parse("2026-12-12");
+const ANCHOR_NUMBER = 150;
+const DAY_MS = 86_400_000;
+
+function puzzleNumber(day) {
+  return ANCHOR_NUMBER + (Date.parse(day) - PUZZLE_ANCHOR) / DAY_MS;
+}
+
+function puzzleDay(number) {
+  return new Date(PUZZLE_ANCHOR + (number - ANCHOR_NUMBER) * DAY_MS).toISOString().slice(0, 10);
+}
 const SCREENSHOT_INTERVAL_MS = 10_500;
 
 function mondayOf(day) {
@@ -82,15 +93,20 @@ export function parseScore(body) {
 }
 
 export function collectScores(messages, day) {
+  const number = puzzleNumber(day);
+  return collectPuzzleScores(messages, number, number);
+}
+
+function collectPuzzleScores(messages, firstPuzzle, lastPuzzle) {
   const puzzles = new Map();
   for (const message of messages) {
     if (!message || message.deletedDateTime || (message.messageType && message.messageType !== "message")) continue;
     const sender = message.from?.user;
     const created = Date.parse(message.createdDateTime);
     if (!sender?.id || typeof sender.displayName !== "string" || !sender.displayName ||
-        !Number.isFinite(created) || CENTRAL.format(created) !== day) continue;
+        !Number.isFinite(created)) continue;
     const score = parseScore(message.body);
-    if (!score) continue;
+    if (!score || score.puzzle < firstPuzzle || score.puzzle > lastPuzzle) continue;
     const players = puzzles.get(score.puzzle) ?? new Map();
     const previous = players.get(sender.id);
     const messageId = String(message.id ?? "");
@@ -158,11 +174,11 @@ export function renderHtml(puzzles, day, roster = []) {
     const maxScore = Math.max(1, players[0].score);
     const average = players.reduce((sum, player) => sum + player.score, 0) / players.length;
     let rank = 1;
-    const rows = players.map(({ name, score, breakdown }, index) => {
+    const rows = players.map(({ name, score, breakdown, tiers }, index) => {
       if (index > 0 && score !== players[index - 1].score) rank = index + 1;
       return `<li class="rank-${rank}">
         <strong>${String(rank).padStart(2, "0")}</strong><span class="name">${escapeHtml(name)}</span>
-        ${scoreBar(scoreTiers(score, breakdown), maxScore, used)}<strong class="score">${score.toLocaleString("en-US")}</strong>
+        ${scoreBar(tiers ?? scoreTiers(score, breakdown), maxScore, used)}<strong class="score">${score.toLocaleString("en-US")}</strong>
       </li>`;
     }).join("");
     const count = players.length === 1 ? "1 player" : `${players.length} players`;
@@ -273,10 +289,9 @@ export class RecapImage extends DurableObject {
             ON CONFLICT(player_id, puzzle) DO UPDATE SET
               day=excluded.day, name=excluded.name, score=excluded.score,
               created=excluded.created, message_id=excluded.message_id, tiers=excluded.tiers
-            WHERE excluded.day < scores.day OR
-              (excluded.day = scores.day AND (excluded.created > scores.created OR
-                (excluded.created = scores.created AND excluded.message_id >= scores.message_id)))`,
-          player.playerId, puzzle, CENTRAL.format(player.created), player.name, player.score, player.created, player.messageId, tiers);
+            WHERE excluded.created > scores.created OR
+              (excluded.created = scores.created AND excluded.message_id >= scores.message_id)`,
+          player.playerId, puzzle, puzzleDay(puzzle), player.name, player.score, player.created, player.messageId, tiers);
         }
       }
     });
@@ -294,18 +309,34 @@ export class RecapImage extends DurableObject {
       ...period,
       standings: sql.exec(`WITH ranked AS (
           SELECT *, ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY created DESC, message_id DESC) AS latest
-          FROM scores WHERE day BETWEEN ? AND ?
+          FROM scores WHERE puzzle BETWEEN ? AND ?
         )
         SELECT MAX(CASE WHEN latest = 1 THEN name END) AS name, SUM(score) AS total,
           COUNT(*) AS played, AVG(score) AS average, ${sums}
         FROM ranked GROUP BY player_id ORDER BY total DESC, name COLLATE NOCASE, player_id`,
-      period.start, day).toArray().map(row => {
+      puzzleNumber(period.start), puzzleNumber(day)).toArray().map(row => {
         const { name, total, played, average } = row;
         const tiers = knownTiers.map(tier => [tier, row[`tier_${tier}`]]);
         const accounted = tiers.reduce((sum, [, points]) => sum + points, 0);
         return { name, total, played, average, tiers: [...tiers, [null, total - accounted]] };
       }),
     }));
+  }
+
+  async dailyScores(day) {
+    const number = puzzleNumber(day);
+    const players = this.ctx.storage.sql.exec(
+      "SELECT name,score,tiers FROM scores WHERE puzzle=? ORDER BY score DESC,name COLLATE NOCASE,player_id",
+      number,
+    ).toArray().map(row => ({
+      name: row.name,
+      score: row.score,
+      tiers: row.tiers
+        ? new Map(Object.entries(JSON.parse(row.tiers)).map(([tier, points]) => [tier === "null" ? null : Number(tier), points]))
+        : scoreTiers(row.score, null),
+    }));
+    // Return plain arrays because RPC serializes the data across objects.
+    return players.map(player => ({ ...player, tiers: [...player.tiers] }));
   }
 
   async refreshDashboard() {
@@ -357,17 +388,17 @@ export class RecapImage extends DurableObject {
   async dashboard() {
     const sql = this.ctx.storage.sql;
     const meta = await this.ctx.storage.get("dashboardSync");
+    const today = CENTRAL.format(new Date());
     const rows = sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").toArray().length
-      ? sql.exec("SELECT player_id,name,day,puzzle,score,tiers FROM scores WHERE day>=? ORDER BY day,puzzle,created", HISTORY_START).toArray() : [];
+      ? sql.exec("SELECT player_id,name,puzzle,score,tiers FROM scores WHERE puzzle BETWEEN ? AND ? ORDER BY puzzle,created", puzzleNumber(HISTORY_START), puzzleNumber(today)).toArray() : [];
     const players = new Map();
     for (const row of rows) {
       const p = players.get(row.player_id) || { games: [] };
       p.label = firstName(row.name);
       const tiers = JSON.parse(row.tiers || "{}");
-      p.games.push([row.day,row.score,row.puzzle,...[10,15,30,60,85,100].map(k=>Number(tiers?.[k])||0)]);
+      p.games.push([puzzleDay(row.puzzle),row.score,row.puzzle,...[10,15,30,60,85,100].map(k=>Number(tiers?.[k])||0)]);
       players.set(row.player_id,p);
     }
-    const today = CENTRAL.format(new Date());
     const unseen = [...(meta?.roster || [])];
     for (const player of players.values()) {
       const i = unseen.findIndex(label => label.toLowerCase() === player.label.toLowerCase());
@@ -415,15 +446,9 @@ async function makeCard(env, origin, html, altText) {
   };
 }
 
-function collectRecentScores(messages, through, throughScores = collectScores(messages, through)) {
-  const earlierDays = new Set();
-  for (const message of messages) {
-    const timestamp = Date.parse(message?.createdDateTime);
-    if (!Number.isFinite(timestamp)) continue;
-    const day = CENTRAL.format(timestamp);
-    if (day >= HISTORY_START && day < through) earlierDays.add(day);
-  }
-  return [...[...earlierDays].flatMap(day => collectScores(messages, day)), ...throughScores];
+function collectRecentScores(messages, through) {
+  // Accept the next puzzle in advance. Reports use the intended puzzle date.
+  return collectPuzzleScores(messages, puzzleNumber(HISTORY_START), puzzleNumber(through) + 1);
 }
 
 export default {
@@ -471,13 +496,17 @@ export default {
         !Array.isArray(input?.messages) || !Array.isArray(roster) || roster.some(name => typeof name !== "string")) {
       return Response.json({ error: "Expected messages, optional YYYY-MM-DD date, and optional array of roster names." }, { status: 400 });
     }
-    const puzzles = collectScores(input.messages, day);
+    let puzzles = collectScores(input.messages, day);
     const summaries = [];
     if (day >= HISTORY_START && day <= CENTRAL.format(new Date())) {
       try {
-        summaries.push(...await env.RECAP_IMAGES.getByName("score-history").recordAndSummarize(
-          collectRecentScores(input.messages, day, puzzles), day, roster,
-        ));
+        const ledger = env.RECAP_IMAGES.getByName("score-history");
+        summaries.push(...await ledger.recordAndSummarize(collectRecentScores(input.messages, day), day, roster));
+        const saved = await ledger.dailyScores(day);
+        if (saved.length) puzzles = [{
+          puzzle: puzzleNumber(day),
+          players: saved.map(player => ({ ...player, tiers: new Map(player.tiers) })),
+        }];
       } catch (error) {
         console.error("Could not save Krillion standings.", error);
       }
@@ -571,7 +600,7 @@ body:has(dialog[open]){overflow:hidden}
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
 <div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player for all-time stats</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
 <div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
-<footer>Central time · History since Dec 11, 2026. Activity and submissions reflect saved scores at recap time. Late posts appear after the next sync. Roster updates at recap time. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
+<footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="profile" aria-labelledby="profileName">
 <header><div><div class="micro teal">Player profile · All time</div><h2 id="profileName"></h2></div>
