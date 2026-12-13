@@ -678,7 +678,7 @@ body:has(dialog[open]){overflow:hidden}
 @media (prefers-reduced-motion:no-preference){
   #diveIntro.play{
     display:grid;place-items:center;position:fixed;inset:0;z-index:10;overflow:hidden;
-    --sweep: .94s 1.55s cubic-bezier(.45,0,.35,1) both;
+    --sweep: 1.35s 2.25s cubic-bezier(.45,0,.35,1) both;
   }
   .oceanCurtain{
     position:absolute;inset:0;animation:uncover var(--sweep);
@@ -707,25 +707,25 @@ body:has(dialog[open]){overflow:hidden}
     position:absolute;top:42%;left:0;width:clamp(54px,14vmin,110px);
     translate:-50% -50%;animation:crossBoard var(--sweep)
   }
-  .diveMark{display:block;width:100%;height:auto;filter:drop-shadow(0 0 15px #ff699778);animation:swim 1.55s both}
+  .diveMark{display:block;width:100%;height:auto;filter:drop-shadow(0 0 15px #ff699778);animation:swim 2.25s both}
   .swimmer::before{
     content:"";position:absolute;right:50%;top:-60vh;width:26px;height:120vh;
     background:linear-gradient(90deg,transparent,#39f5e766 87%,#aafffb);
-    animation:foam .94s 1.55s both;
+    animation:foam 1.35s 2.25s both;
   }
   .swimmer i{
     position:absolute;right:90%;top:var(--lane);height:4px;width:var(--trail);
-    background:linear-gradient(90deg,transparent,#65fff3);animation:foam .74s 1.64s both;
+    background:linear-gradient(90deg,transparent,#65fff3);animation:foam 1.08s 2.38s both;
   }
   @keyframes foam{0%,100%{opacity:0}25%,75%{opacity:.9}}
   @keyframes uncover{from{clip-path:inset(0 0 0 0)}to{clip-path:inset(0 0 0 120%)}}
   @keyframes crossBoard{from{transform:translateX(0)}to{transform:translateX(120vw)}}
-  .diveTitle{position:absolute;top:54%;text-align:center;animation:revealDive .5s .4s both}
+  .diveTitle{position:absolute;top:54%;inset-inline:0;text-align:center;animation:revealDive .65s .55s both}
   .diveTitle b{
-    font:900 clamp(30px,9vw,68px)/1 monospace;letter-spacing:.12em;padding-left:.12em;
+    display:block;font:900 clamp(30px,9vw,68px)/1 monospace;letter-spacing:.12em;padding-left:.12em;
     color:#efffff;text-shadow:0 4px #167486,0 7px #06202d;
   }
-  .diveTitle span{display:block;margin-top:18px;color:#66f3df;font:700 12px monospace;letter-spacing:.22em}
+  .diveTitle span{display:block;margin-top:18px;padding-left:.22em;color:#66f3df;font:700 12px monospace;letter-spacing:.22em}
   .bubble{
     position:absolute;left:var(--x);top:var(--y);width:var(--size);aspect-ratio:1;
     border:1px solid #8af8f0aa;border-radius:50%;box-shadow:inset 1px 2px 1px #baffff80;
@@ -735,7 +735,7 @@ body:has(dialog[open]){overflow:hidden}
   @keyframes swim{
     0%{transform:translate(110vw,-12vh) rotate(15deg)}
     30%{transform:translate(50vw,0) rotate(-7deg)}
-    55%{transform:translate(50vw,-1vh) rotate(4deg)}
+    65%{transform:translate(50vw,-1vh) rotate(4deg)}
     86%{transform:translate(-18vw,3vh)}
     100%{transform:translate(0,0) scaleX(-1)}
   }
@@ -770,8 +770,8 @@ const intro = document.getElementById('diveIntro');
 function playIntro() {
   if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return false;
   try {
-    if (sessionStorage.getItem('krillion.dive.v2')) return false;
-    sessionStorage.setItem('krillion.dive.v2','1');
+    if (sessionStorage.getItem('krillion.dive.v3')) return false;
+    sessionStorage.setItem('krillion.dive.v3','1');
   } catch { /* The intro also works when storage is disabled. */ }
   return true;
 }
@@ -783,7 +783,7 @@ if (playIntro()) {
   intro.addEventListener('click',finish);
   document.addEventListener('keydown',finish);
   intro.classList.add('play');
-  setTimeout(finish,2520);
+  setTimeout(finish,3650);
 } else intro.remove();
 </script>
 <main>
