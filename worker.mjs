@@ -710,8 +710,17 @@ body:has(dialog[open]){overflow:hidden}
     position:absolute;top:20%;left:50%;translate:-50% -50%;text-align:center;
     animation:revealDive .38s both;filter:drop-shadow(0 3px #77132c)
   }
-  .schoolMark svg{display:block;width:clamp(90px,18vmin,144px);height:auto}
+  .schoolMark svg{display:block;margin:auto;width:clamp(90px,18vmin,144px);height:auto}
   .schoolMark span{display:block;font:bold 11px monospace;letter-spacing:.36em;padding-left:.36em;margin-top:6px}
+  .schoolMark .teamName{
+    margin-top:5px;color:#78f6e8;font:700 12px/1.2 monospace;letter-spacing:.14em;
+    padding-left:.14em;white-space:nowrap;text-shadow:0 2px #073d52;
+  }
+  @media(max-height:480px){
+    .schoolMark{top:17%}
+    .schoolMark svg{width:68px}
+    .schoolMark span,.schoolMark .teamName{font-size:9px;margin-top:2px}
+  }
   .swimmer{
     position:absolute;top:42%;left:0;width:clamp(54px,14vmin,110px);
     translate:-50% -50%;animation:crossBoard var(--sweep)
@@ -761,6 +770,7 @@ body:has(dialog[open]){overflow:hidden}
         M16 0h3v1h1v5h-1v1h-3V6h-1V1h1z M17 2v3h1V2z
         M21 0h4v2h-2v1h2v1h-2v1h2v2h-4z" fill-rule="evenodd"/>
     </svg><span>RAIDERS</span>
+    <span class="teamName">SWIM &amp; DIVE</span>
   </div>
   <i class="ping"></i><i class="echo"></i>
   ${Array.from({length:32}, (_,i) =>
@@ -779,8 +789,8 @@ const intro = document.getElementById('diveIntro');
 function playIntro() {
   if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return false;
   try {
-    if (sessionStorage.getItem('krillion.dive.v3')) return false;
-    sessionStorage.setItem('krillion.dive.v3','1');
+    if (sessionStorage.getItem('krillion.dive.v4')) return false;
+    sessionStorage.setItem('krillion.dive.v4','1');
   } catch { /* The intro also works when storage is disabled. */ }
   return true;
 }
