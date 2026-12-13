@@ -512,31 +512,44 @@ export function weeklyPodium(data) {
   }
   if (!standings.length) return [];
   standings.sort((a,b) => b.total - a.total || a.name.localeCompare(b.name));
-  const block = (text, style = {}) => ({ type: "TextBlock", text, wrap: true, ...style });
-  const body = [
-    block("MSOE   •   SWIM & DIVE", {color:"Good", weight:"Bolder", size:"Small"}),
-    block("🏆 Krillion weekly podium", {size:"ExtraLarge", weight:"Bolder", spacing:"Small"}),
-    block(dateLabel(puzzleDay(start)) + " – " + dateLabel(puzzleDay(end)), {isSubtle:true, spacing:"None"}),
-  ];
+  const places = [[], [], []];
   let rank = 0;
   for (const [index, player] of standings.entries()) {
     if (!index || player.total !== standings[index-1].total) rank = index + 1;
     if (rank > 3) break;
-    const medal = ["🥇","🥈","🥉"][rank-1];
-    body.push({type:"ColumnSet", separator:true, spacing:"Medium", columns:[
-      {type:"Column",width:"stretch",items:[
-        block(medal + "  " + player.name, {size:"Large",weight:"Bolder"}),
-        block(player.plays + (player.plays === 1 ? " puzzle" : " puzzles") + " · " +
-          Math.round(player.total / player.plays) + " avg", {size:"Small",isSubtle:true,spacing:"None"})
-      ]},
-      {type:"Column",width:"auto",verticalContentAlignment:"Center",items:[
-        block(player.total.toLocaleString("en-US") + " pts", {size:"Medium",weight:"Bolder",color:rank===1?"Warning":"Default"})
-      ]}
-    ]});
+    places[rank-1].push(player);
   }
-  body.push(block(standings.length + " players · " + puzzles.size + " puzzles · Ranked by total points",
-    {separator:true,spacing:"Medium",isSubtle:true,size:"Small"}));
-  return [{type:"AdaptiveCard",version:"1.4",msteams:{width:"Full"},body}];
+  const range = dateLabel(puzzleDay(start)) + " – " + dateLabel(puzzleDay(end));
+  const steps = [2,1,3].map(place => {
+    const winners = places[place-1];
+    const color = ["#ffcd68","#ccd8e5","#e79960"][place-1];
+    const height = [212,148,100][place-1];
+    const names = winners.map(p => '<div class="winner">' + escapeHtml(p.name) + '</div>').join("");
+    const score = winners.length ? winners[0].total.toLocaleString("en-US") : "—";
+    return `<div class="lane" style="--medal:${color};--height:${height}px">
+      ${place===1?'<div class="crown"></div>':""}
+      ${names}
+      <div class="points">${score}${winners.length?" <small>PTS</small>":""}</div>
+      <div class="step">${place}</div>
+    </div>`;
+  }).join("");
+  const content = `<style>
+    .podium{display:flex;align-items:flex-end;padding:38px 16px 0;border-bottom:3px solid #3ce1cd;
+      background:radial-gradient(ellipse at center bottom,#174250,transparent 70%),repeating-linear-gradient(0deg,#13304455 0 1px,transparent 1px 34px)}
+    .lane{width:33.333%;text-align:center;color:var(--medal);padding:0 3px}
+    .winner{font:bold 32px/1.15 Arial;color:#eefcff;overflow-wrap:anywhere}
+    .points{font:bold 36px monospace;margin:8px 0 19px}
+    .points small{font-size:17px}
+    .crown{width:63px;height:38px;background:var(--medal);margin:0 auto 16px;
+      clip-path:polygon(0 8%,26% 46%,50% 0,74% 46%,100% 8%,89% 82%,11% 82%,11% 90%,89% 90%,89% 100%,11% 100%,11% 82%)}
+    .step{height:var(--height);border-top:12px solid var(--medal);border-radius:6px 6px 0 0;
+      font:bold 72px/1.15 monospace;background:linear-gradient(color-mix(in srgb,var(--medal) 35%,#071927),#0e2232);
+      box-shadow:inset 0 0 0 2px #ffffff15}
+    .meet{display:flex;justify-content:space-between;margin-top:22px;color:#9bc0cb;font:bold 17px monospace}
+  </style><div class="podium">${steps}</div>
+  <div class="meet"><span>MSOE · SWIM &amp; DIVE</span><span>${standings.length} PLAYERS · ${puzzles.size} PUZZLES</span></div>`;
+  const alt = places.flatMap((group,index)=>group.map(p=>(index+1)+". "+p.name+" · "+p.total+" pts")).join(", ");
+  return [{html:chartHtml("WEEKLY PODIUM",puzzleDay(end),range,content),alt:"Weekly podium "+range+" — "+alt}];
 }
 
 export default {
@@ -583,7 +596,11 @@ export default {
       if (result.status !== "synced") {
         return Response.json({error:"Score sync pending"}, {status:503,headers:{"Retry-After":"95"}});
       }
-      const cards = weeklyPodium(result.data);
+      const cards = [];
+      for (const {html,alt} of weeklyPodium(result.data)) {
+        const image = await makeCard(env, url.origin, html, alt);
+        cards.push(image.card);
+      }
       return Response.json({cards}, {headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "POST" && url.pathname === "/dashboard/refresh") {
@@ -880,7 +897,7 @@ if (playIntro()) {
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
 <button id="closeAudit" aria-label="Close audit">×</button></header>
-<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option>Weekly podium</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
+<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option value="Weekly podium">Weekly podium 🏆</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
 <small>Completed flow reports show Teams acceptance. Failed or interrupted runs may only appear in Power Automate.</small>
 <div id="events" aria-live="polite"></div></dialog>
 <dialog id="profile" aria-labelledby="profileName">
