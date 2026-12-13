@@ -479,15 +479,42 @@ button:hover,select:hover{border-color:#59d3d9}button:focus-visible,select:focus
 footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tiers{margin-top:14px;font-size:12px}.grid{margin-top:14px}
 @media(max-width:800px){.grid,.stats{grid-template-columns:1fr 1fr}main{padding:16px}.top{flex-wrap:wrap}.row{flex-wrap:wrap}section,article{padding:14px}header small{max-width:46%;text-align:right}.micro{font-size:10px}article strong{font-size:23px}}
 @media(max-width:550px){.grid{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1}.stats{gap:8px}header b{font-size:17px;letter-spacing:1px}article small{font-size:11px}.detail .row{justify-content:flex-start;gap:14px 22px}.tag{font-size:10px}}
+body:has(dialog[open]){overflow:hidden}
+#profile{padding:0;width:min(585px,95vw);max-width:none;max-height:91dvh;overflow:auto;overscroll-behavior:contain;color:inherit;background:#0a1b2b;border:1px solid #305165;border-radius:18px;box-shadow:0 18px 90px #0009}
+#profile::backdrop{background:#010810c9;backdrop-filter:blur(5px)}
+#profile header{position:sticky;top:0;z-index:1;background:linear-gradient(105deg,#113447,#0c2133);padding:16px 22px}
+#profileName{font-size:28px;overflow-wrap:anywhere}
+#profileClose{font:24px/1 system-ui;width:42px;height:42px;flex:none;padding:0}
+#profileBody{padding:20px 22px;font-variant-numeric:tabular-nums}
+#profile h3{font-size:16px;margin:21px 0 10px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.metrics div{background:#10283a;padding:10px 12px;border-radius:9px}
+.metrics b{display:block;font-size:21px}
+.comparison{margin-top:14px;font-size:14px}
+#profile svg{width:100%;display:block;background:#081725;border-radius:8px;margin:12px 0 6px}
+#profile table{width:100%;border-collapse:collapse;font-size:14px}
+#profile th,#profile td{text-align:right;padding:8px 0;border-bottom:1px solid #203547}
+#profile th{font:12px monospace;color:#98b7cd}
+#profile :is(th,td):first-child{text-align:left}
+#profile .bar{height:11px}
+#profile .mix{display:grid;grid-template-columns:1fr 1fr;gap:7px 16px;font-size:13px}
+#profile .mix div{display:flex;justify-content:space-between;gap:5px}
+.player:after{content:'View profile  ↗';float:right;font:12px/1.5 monospace;color:#56e1d6}
+@media(max-width:550px){#profileBody,#profile header{padding:14px}.metrics{gap:5px}.metrics div{padding:8px}.metrics small{font-size:11px}.metrics b{font-size:18px}#profile .mix{grid-template-columns:1fr}}
 </style><main>
 <header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><small id="sync"></small></header>
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
-<div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player to explore</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
+<div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player for all-time stats</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
 <div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
 <footer>Central time · History since Dec 11, 2026. Activity and submissions reflect saved scores at recap time. Late posts appear after the next sync. Roster updates at recap time. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
-</main><script>
+</main>
+<dialog id="profile" aria-labelledby="profileName">
+<header><div><div class="micro teal">Player profile · All time</div><h2 id="profileName"></h2></div>
+<button type="button" id="profileClose" autofocus aria-label="Close profile">×</button></header>
+<div id="profileBody"></div>
+</dialog><script>
 const data=${JSON.stringify(data).replace(/</g,"\\u003c")};
 const $=id=>document.getElementById(id), tabs=[...document.querySelectorAll('nav button')];
 const colors=['#a9c3d4','#f28bc5','#3ce1cd','#ff847b','#b9a2fb','#ffc375','#617689'];
@@ -522,7 +549,7 @@ function draw(){
  $('cards').innerHTML=[...ranked].sort((a,b)=>order===2?a.label.localeCompare(b.label):order===1?(b.mean??-1)-(a.mean??-1):0).map(q=>{
   const rank=1+ranked.filter(a=>a.total>q.total).length,played=q.games.length;
   const parts=colors.slice(0,6).map((_,i)=>sum(q.games.map(g=>g[i+3])));parts.push(q.total-sum(parts));
-  return '<button class="player" aria-pressed="'+(q.id===selected)+'" data-id="'+q.id+'"><div class="row"><b><span class="rank" style="color:'+(['#ffcd68','#ccd8e5','#e79960'][rank-1]&&played?['#ffcd68','#ccd8e5','#e79960'][rank-1]:'#8ea7bc')+'">'+(played?'#'+rank:'—')+'</span>'+q.label+'</b><span class="tag '+(!q.gap?'teal':q.gap>=4?'pink':'')+'">● '+(!q.last?'No scores':!q.gap?'Submitted':q.gap>=4?'Inactive':'Pending')+'</span></div><div class="bar">'+parts.map((v,i)=>'<i style="width:'+100*v/high+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="row"><strong>'+ (played?q.total.toLocaleString():'—')+' <small>pts</small></strong><small>'+fmt(q.mean)+' avg · '+played+' plays</small></div><small>'+(q.last?'Last score · '+date(q.last):'No recorded scores')+'</small></button>';
+  return '<button class="player" aria-haspopup="dialog" aria-pressed="'+(q.id===selected)+'" data-id="'+q.id+'"><div class="row"><b><span class="rank" style="color:'+(['#ffcd68','#ccd8e5','#e79960'][rank-1]&&played?['#ffcd68','#ccd8e5','#e79960'][rank-1]:'#8ea7bc')+'">'+(played?'#'+rank:'—')+'</span>'+q.label+'</b><span class="tag '+(!q.gap?'teal':q.gap>=4?'pink':'')+'">● '+(!q.last?'No scores':!q.gap?'Submitted':q.gap>=4?'Inactive':'Pending')+'</span></div><div class="bar">'+parts.map((v,i)=>'<i style="width:'+100*v/high+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="row"><strong>'+ (played?q.total.toLocaleString():'—')+' <small>pts</small></strong><small>'+fmt(q.mean)+' avg · '+played+' plays</small></div><small>'+(q.last?'Last score · '+date(q.last):'No recorded scores')+'</small></button>';
  }).join('');
 }
 function chart(scores,p){
@@ -558,7 +585,75 @@ function detail(p){
 tabs.forEach((b,i)=>b.onclick=()=>{range=i;draw()});
 $('sort').onchange=draw;
 $('pick').onchange=()=>{selected=+$('pick').value;draw()};
-$('cards').onclick=e=>{const b=e.target.closest('button');if(b){selected=+b.dataset.id;draw();$('pick').focus({preventScroll:true});$('pick').closest('section').scrollIntoView({block:'nearest'})}};
+// Profiles always use the complete score history, even from a filtered card.
+function profileContent(player){
+ const games=player.games;
+ if(!games.length)return '<div class="empty">No scores yet. Stats will appear after the first recorded game.</div>';
+ const scores=games.map(g=>g[1]), total=sum(scores);
+ const rank=1+players.filter(p=>sum(p.games.map(g=>g[1]))>total).length;
+ const dates=[...new Set(games.map(g=>g[0]))];
+ let streak=0,best=0;
+ for(let i=0;i<dates.length;i++){
+  streak=i&&days(dates[i],dates[i-1])===1?streak+1:1;
+  best=Math.max(best,streak);
+ }
+ if(days(today,dates.at(-1))>1)streak=0;
+ const rounds=new Map();
+ for(const p of players) for(const [,score,id] of p.games){
+  if(!rounds.has(id))rounds.set(id,[]);
+  rounds.get(id).push(score);
+ }
+ const history=games.map(([day,score,id])=>{
+  const group=rounds.get(id);
+  return {day,score,id,mean:avg(group),place:1+group.filter(n=>n>score).length,count:group.length};
+ });
+ const difference=avg(scores)-avg(history.map(g=>g.mean));
+ const metrics=[['Total points',total.toLocaleString()],['Average',fmt(avg(scores))],['Best score',Math.max(...scores)],['Plays',games.length],['Streak',streak+'d'],['Best streak',best+'d']];
+ const recent=history.slice(-10);
+ const mix=[10,15,30,60,85,100].map((_,i)=>sum(games.map(g=>g[3+i])));
+ mix.push(total-sum(mix));
+ const names=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'];
+ const wins=history.filter(g=>g.place===1&&g.count>1).length;
+ return '<div class="metrics">'+metrics.map(([label,v])=>'<div><small>'+label+'</small><b>'+v+'</b></div>').join('')+'</div>'+
+  '<p class="comparison"><b class="teal">#'+rank+'</b> by total points · '+wins+' first-place finish'+(wins===1?'':'es')+' including ties</p>'+
+  '<small>Streaks count consecutive days with a score. Today stays open until midnight CT.</small>'+
+  '<h3>Score history</h3><div class="legend"><span class="teal">━ '+player.label+'</span><span class="pink">┄ Group average</span></div>'+
+  trendChart(recent)+
+  '<small>'+ (fmt(Math.abs(difference))==='0'?'Level with the group average':fmt(Math.abs(difference))+' points '+(difference>0?'above':'below')+' the group average')+' across the same puzzles.</small>'+
+  '<h3>Points by category</h3>'+(total?'<div class="bar">'+mix.map((v,i)=>'<i style="background:'+colors[i]+';width:'+100*v/total+'%"></i>').join('')+'</div>':'')+
+  '<div class="mix">'+mix.map((v,i)=>i===6&&!v?'':'<div><span style="color:'+colors[i]+'">■ '+names[i]+'</span><b>'+v.toLocaleString()+'</b></div>').join('')+'</div>'+
+  '<h3>Recent games</h3><table><thead><tr><th>Puzzle</th><th>Date</th><th>Score</th><th>Group avg</th><th>Rank</th></tr></thead><tbody>'+
+  recent.slice().reverse().map(g=>'<tr><td>#'+g.id+'</td><td>'+date(g.day)+'</td><td class="teal">'+g.score+'</td><td>'+fmt(g.mean)+'</td><td>'+g.place+'/'+g.count+'</td></tr>').join('')+'</tbody></table>';
+}
+function trendChart(recent){
+ const peak=Math.max(100,Math.ceil(Math.max(...recent.flatMap(g=>[g.score,g.mean]))/100)*100);
+ const x=i=>recent.length===1?180:47+244*i/(recent.length-1),y=v=>121-96*v/peak;
+ let svg='<svg viewBox="0 0 320 150" role="img" aria-label="Most recent scores versus group averages, detailed in the table below" font-family="monospace" font-size="10" fill="#98b7cd">';
+ for(const n of [0,peak/2,peak])svg+='<path stroke="#254254" d="M32 '+y(n)+'H308"/><text text-anchor="end" x="27" y="'+(y(n)+3)+'">'+n+'</text>';
+ for(const key of ['mean','score']){
+  const mine=key==='score',color=mine?'#47e8dc':'#ff779a';
+  svg+='<polyline points="'+recent.map((g,i)=>x(i)+','+y(g[key])).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-dasharray="'+(mine?'none':'4 4')+'"/>';
+  recent.forEach((g,i)=>{
+   svg+='<circle cx="'+x(i)+'" cy="'+y(g[key])+'" r="'+(mine?3:4.5)+'" fill="'+color+'"><title>#'+g.id+' · '+fmt(g[key])+'</title></circle>';
+   if(mine&&(recent.length<=6||!i||i===recent.length-1))svg+='<text x="'+x(i)+'" y="139" text-anchor="middle">#'+g.id+'</text><text x="'+x(i)+'" y="'+(y(g.score)-8)+'" text-anchor="middle" fill="'+color+'">'+g.score+'</text>';
+  });
+ }
+ return svg+'</svg>';
+}
+const profile=$('profile');
+$('profileClose').onclick=()=>profile.close();
+profile.onclick=e=>{if(e.target===profile)profile.close()};
+profile.onclose=()=>{const card=$('cards').querySelector('[data-id="'+selected+'"]');if(card)card.focus({preventScroll:true})};
+$('cards').onclick=e=>{
+ const card=e.target.closest('button');
+ if(!card)return;
+ selected=+card.dataset.id;
+ draw();
+ $('profileName').textContent=players[selected].label;
+ $('profileBody').innerHTML=profileContent(players[selected]);
+ profile.showModal();
+ profile.scrollTop=0;
+};
 let width=innerWidth;window.onresize=()=>{if(width!==innerWidth){width=innerWidth;draw()}};
 draw();
 </script></html>`;
