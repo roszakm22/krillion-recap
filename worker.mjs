@@ -368,12 +368,13 @@ export class RecapImage extends DurableObject {
       cooldown: "Skipped Teams read during the 90-second cooldown.",
       saved: "Loaded saved scores. Sync connection missing.",
       invalidCallback: "Invalid Teams callback.",
+      callbackTimeout: "Power Automate timed out. Saved scores retained.",
       callbackConnection: "Connection to Power Automate failed.",
       callbackHttp: "Power Automate returned HTTP " + result.httpStatus + ".",
       invalidSnapshot: "Teams returned an invalid snapshot.",
       storageFailed: "Failed to save scores.",
     };
-    await this.logEvent(source, description[result.status] + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id, start).catch(() => console.error("Refresh audit failed"));
+    await this.logEvent(source, description[result.status] + (result.retried ? " Retried once." : "") + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id, start).catch(() => console.error("Refresh audit failed"));
     return result;
   }
 
@@ -398,19 +399,38 @@ export class RecapImage extends DurableObject {
     });
     if (!canSync) return { status: "cooldown", data: await this.dashboard() };
 
-    let failure = "callbackConnection";
-    try {
-      const response = await fetch(callback, {
-        method: "POST", redirect: "manual",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-        signal: AbortSignal.timeout(25_000),
-      });
-      if (!response.ok || response.status === 202) {
-        return { status: "callbackHttp", httpStatus: response.status, data: await this.dashboard() };
+    // The dashboard callback only reads Teams. Never retry a card or DM here.
+    let input, retried = false;
+    for (const limit of [10_000, 25_000]) {
+      const signal = AbortSignal.timeout(limit);
+      let response;
+      try {
+        response = await fetch(callback, {
+          method: "POST", redirect: "manual",
+          headers: { "Content-Type": "application/json" },
+          body: "{}", signal,
+        });
+        if (!response.ok || response.status === 202) {
+          if (!retried && [408,502,503,504].includes(response.status) && !response.headers.has("Retry-After")) {
+            retried = true;
+            continue;
+          }
+          return { status: "callbackHttp", httpStatus: response.status, retried, data: await this.dashboard() };
+        }
+        input = await response.json();
+        break;
+      } catch (error) {
+        if (error instanceof SyntaxError && !signal.aborted) {
+          return { status: "invalidSnapshot", retried, data: await this.dashboard() };
+        }
+        if (retried) {
+          return { status: signal.aborted ? "callbackTimeout" : "callbackConnection", retried, data: await this.dashboard() };
+        }
+        retried = true;
       }
-      failure = "invalidSnapshot";
-      const input = await response.json();
+    }
+    let failure = "invalidSnapshot";
+    try {
       if (!Array.isArray(input?.messages)) throw new Error("Invalid Teams snapshot");
       const today = CENTRAL.format(new Date());
       const roster = Array.isArray(input.roster) ? input.roster.filter(name => typeof name === "string") : [];
@@ -420,7 +440,7 @@ export class RecapImage extends DurableObject {
       const data = await this.dashboard();
       const current = scores.find(group => group.puzzle === puzzleNumber(data.today));
       return {
-        status: "synced",
+        status: "synced", retried,
         matched: scores.reduce((count, group) => count + group.players.length, 0),
         currentMatches: current?.players.length ?? 0,
         data,
@@ -973,6 +993,7 @@ $('refresh').onclick=async()=>{
  const button=$('refresh'), status=$('refreshStatus');
  button.disabled=true;
  status.textContent='Checking for scores…';
+ const waiting=setTimeout(()=>{status.textContent='Still waiting for Teams. Showing saved scores…'},10000);
  try {
   const response=await fetch('/dashboard/refresh',{method:'POST',cache:'no-store'});
   if(!response.ok)throw new Error('Refresh failed');
@@ -983,7 +1004,8 @@ $('refresh').onclick=async()=>{
   selected=players.findIndex(player=>player.label===selectedName);
   draw();
   status.textContent={
-   synced:'Scores updated from Teams.',
+   synced:result.retried?'Scores updated from Teams after one retry.':'Scores updated from Teams.',
+   callbackTimeout:'Power Automate timed out after one retry. Showing saved scores.',
    saved:'Showing the latest saved scores. New posts appear after the scheduled sync.',
    cooldown:'Showing the latest saved scores. Try again in a minute if a score is still missing.',
    invalidCallback:'The Teams callback is missing its signature. Showing saved scores.',
@@ -995,6 +1017,7 @@ $('refresh').onclick=async()=>{
  } catch {
   status.textContent='Could not refresh scores. Try again.';
  } finally {
+  clearTimeout(waiting);
   button.disabled=false;
  }
 };
