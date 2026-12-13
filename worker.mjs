@@ -339,7 +339,43 @@ export class RecapImage extends DurableObject {
     return players.map(player => ({ ...player, tiers: [...player.tiers] }));
   }
 
+  auditTable() {
+    const sql = this.ctx.storage.sql;
+    sql.exec(`CREATE TABLE IF NOT EXISTS audit_events (
+      event_id TEXT PRIMARY KEY, occurred INTEGER NOT NULL, source TEXT NOT NULL, summary TEXT NOT NULL
+    )`);
+    return sql;
+  }
+
+  async logEvent(source, summary, id = crypto.randomUUID()) {
+    const sql = this.auditTable();
+    sql.exec("INSERT OR IGNORE INTO audit_events VALUES (?,?,?,?)", id, Date.now(), source, summary);
+    sql.exec("DELETE FROM audit_events WHERE occurred < ? OR rowid IN (SELECT rowid FROM audit_events ORDER BY rowid DESC LIMIT -1 OFFSET 500)", Date.now()-30*86400000);
+  }
+
+  async events() {
+    return this.auditTable().exec("SELECT occurred,source,summary FROM audit_events WHERE occurred >= ? ORDER BY rowid DESC LIMIT 500", Date.now()-30*86400000).toArray();
+  }
+
   async refreshDashboard() {
+    const id = crypto.randomUUID();
+    const start = Date.now();
+    const result = await this.pullScores();
+    const description = {
+      synced: "Teams returned " + (result.matched ?? 0) + " matching scores. Roster size " + result.data.size + ".",
+      cooldown: "Skipped Teams read during the 90-second cooldown.",
+      saved: "Loaded saved scores. Sync connection missing.",
+      invalidCallback: "Invalid Teams callback.",
+      callbackConnection: "Connection to Power Automate failed.",
+      callbackHttp: "Power Automate returned HTTP " + result.httpStatus + ".",
+      invalidSnapshot: "Teams returned an invalid snapshot.",
+      storageFailed: "Failed to save scores.",
+    };
+    await this.logEvent("Force update", description[result.status] + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id);
+    return result;
+  }
+
+  async pullScores() {
     if (!this.env.DASHBOARD_SYNC_URL) {
       return { status: "saved", data: await this.dashboard() };
     }
@@ -379,7 +415,7 @@ export class RecapImage extends DurableObject {
       const scores = collectRecentScores(input.messages, today);
       failure = "storageFailed";
       await this.recordAndSummarize(scores, today, roster);
-      return { status: "synced", data: await this.dashboard() };
+      return { status: "synced", matched: scores.reduce((n,group)=>n+group.players.length,0), data: await this.dashboard() };
     } catch {
       return { status: failure, data: await this.dashboard() };
     }
@@ -454,6 +490,38 @@ function collectRecentScores(messages, through) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/dashboard/audit") {
+      const events = await env.RECAP_IMAGES.getByName("score-history").events();
+      return Response.json(events, {headers: {"Cache-Control":"no-store", "X-Robots-Tag":"noindex"}});
+    }
+    if (request.method === "POST" && url.pathname === "/audit") {
+      if (!env.RECAP_KEY || request.headers.get("Authorization") !== `Bearer ${env.RECAP_KEY}`) {
+        return new Response("Unauthorized", {status:401});
+      }
+      const payload = await request.json().catch(() => null);
+      const details = payload?.details;
+      if (!details || typeof payload.run !== "string" || !payload.run) return new Response("Invalid event",{status:400});
+      const ledger = env.RECAP_IMAGES.getByName("score-history");
+      const checked = Number.isInteger(details.checked) ? details.checked : 0;
+      const parts = ["Read " + checked + " chat messages."];
+      if (payload.flow === "reminders" && Array.isArray(details.decisions)) {
+        const labels = {sent:"DM sent",submitted:"Already submitted",inactive:"Inactive",missingContact:"Missing contact",failed:"DM failed"};
+        for (const [key,label] of Object.entries(labels)) {
+          const names = details.decisions.filter(item=>item?.decision===key).map(item=>firstName(String(item.name || "Player")));
+          if (names.length) parts.push(label + " · " + names.join(", "));
+        }
+        if (!details.decisions.length) parts.push("DM loop skipped.");
+        if (details.wake === "Succeeded") parts.push("Wake listener enabled.");
+      } else if (payload.flow === "wake") {
+        parts.push(details.sent === "Succeeded" ? "Group wake message sent." : "Wake message skipped.");
+      } else if (payload.flow === "cards") {
+        parts.push("Teams accepted the " + (details.kind === "daily" ? "daily recap." : "summary cards."));
+      } else return new Response("Invalid event",{status:400});
+      await ledger.logEvent({reminders:"Reminders",wake:"Wake listener",cards:"Group chat"}[payload.flow],
+        parts.join("\n"), payload.flow + "-" + payload.run + "-" + (details.kind || ""));
+      return new Response(null,{status:204});
+    }
+
     if (request.method === "POST" && url.pathname === "/dashboard/refresh") {
       if (request.headers.get("Origin") !== url.origin) {
         return new Response("Forbidden", { status: 403 });
@@ -496,6 +564,8 @@ export default {
         !Array.isArray(input?.messages) || !Array.isArray(roster) || roster.some(name => typeof name !== "string")) {
       return Response.json({ error: "Expected messages, optional YYYY-MM-DD date, and optional array of roster names." }, { status: 400 });
     }
+    const audit = summary => env.RECAP_IMAGES.getByName("score-history").logEvent("Daily recap", summary).catch(()=>console.error("Audit unavailable"));
+    await audit("Received " + input.messages.length + " candidate posts for puzzle #" + puzzleNumber(day) + ".");
     let puzzles = collectScores(input.messages, day);
     const summaries = [];
     if (day >= HISTORY_START && day <= CENTRAL.format(new Date())) {
@@ -511,12 +581,16 @@ export default {
         console.error("Could not save Krillion standings.", error);
       }
     }
-    if (!puzzles.length) return Response.json({ hasScores: false, date: day, summaryCards: [] });
+    if (!puzzles.length) {
+      await audit("Skipped cards. No scores for this puzzle.");
+      return Response.json({ hasScores: false, date: day, summaryCards: [] });
+    }
 
     let daily;
     try {
       daily = await makeCard(env, url.origin, renderHtml(puzzles, day, roster), `Krillion leaderboard for ${day}`);
     } catch {
+      await audit("Daily card rendering failed.");
       return Response.json({ error: "Cloudflare Browser Run could not render the chart." }, { status: 502 });
     }
     const summaryCards = [];
@@ -532,6 +606,7 @@ export default {
         console.error(`Could not render ${title}.`, error);
       }
     }
+    await audit("Prepared " + (1 + summaryCards.length) + " cards for " + puzzles[0].players.length + " players.");
     return Response.json({ hasScores: true, date: day, ...daily, summaryCards });
   },
 };
@@ -592,8 +667,13 @@ body:has(dialog[open]){overflow:hidden}
 .syncControls small{max-width:none}.syncControls button:disabled{opacity:.65;cursor:progress}
 .refreshStatus{color:#9dc7d9;font-size:13px;margin-top:8px}.refreshStatus:empty{display:none}
 @media(max-width:550px){.syncControls{flex-direction:column;align-items:flex-end;gap:5px}.syncControls small{font-size:10px}}
+#audit{width:min(600px,95vw);max-width:96vw;max-height:88dvh;background:#0a1b2b;color:inherit;border:1px solid #305165;border-radius:16px;padding:18px;overscroll-behavior:contain}
+#audit::backdrop{background:#010810cf}#audit header small{max-width:none}#audit header{background:#0a1b2b;position:sticky;top:-18px;padding-top:12px}
+.auditTools,#events>div{display:flex;gap:8px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid #223d50}
+#events b{color:#47e8dc}#events p{white-space:pre-line;line-height:1.6;width:100%;font-size:14px;color:#c1d7e6;overflow-wrap:anywhere}
+@media(max-width:550px){main>header{flex-wrap:wrap}.syncControls{width:100%;flex-direction:row;align-items:center;justify-content:space-between}.syncControls small{width:100%;text-align:left}}
 </style><main>
-<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><div class="syncControls"><small id="sync"></small><button id="refresh" type="button">Force update</button></div></header>
+<header><b><svg width="36" height="32" viewBox="0 0 18 16" fill="#ff779a" shape-rendering="crispEdges"><path d="M0 0h7v1H0zm7 1h2v2H7zm-5 3h10v1h3v2h2v5h-2v2h-3v1H7v-2H5v-3h3v2h4v-2h1V8H7v1H4V7H2z"/><path fill="#06111e" d="M5 5h2v2H5zm6 0h1v3h-1zm3 3h3v1h-3zm-1 3h2v1h-2z"/></svg>KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
@@ -602,6 +682,11 @@ body:has(dialog[open]){overflow:hidden}
 <div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
 <footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
+<dialog id="audit" aria-labelledby="auditHeading">
+<header><div><h2 id="auditHeading">Activity log</h2><small>Central time · Last 500 events within 30 days</small></div>
+<button id="closeAudit" aria-label="Close audit">×</button></header>
+<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
+<div id="events" aria-live="polite"></div></dialog>
 <dialog id="profile" aria-labelledby="profileName">
 <header><div><div class="micro teal">Player profile · All time</div><h2 id="profileName"></h2></div>
 <button type="button" id="profileClose" autofocus aria-label="Close profile">×</button></header>
@@ -615,6 +700,49 @@ const date=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric
 const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
 let today=data.today, players=data.players;
 let range=2,selected=-1;
+let activity = [];
+function renderEvents() {
+ const list = $('events');
+ list.textContent = '';
+ const filter = $('auditFilter');
+ for (const event of activity) {
+  if (filter.selectedIndex && event.source !== filter.value) continue;
+  const row = document.createElement('div');
+  const source = document.createElement('b');
+  source.textContent = event.source;
+  const time = document.createElement('small');
+  time.textContent = new Date(event.occurred).toLocaleString('en-US', {
+   timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'
+  });
+  const description = document.createElement('p');
+  description.textContent = event.summary;
+  row.append(source,time,description);
+  list.append(row);
+ }
+ if (!list.childElementCount) list.textContent = 'No matching events yet.';
+}
+async function readEvents() {
+ $('readAudit').disabled = true;
+ try {
+  const response = await fetch('/dashboard/audit',{cache:'no-store'});
+  if (!response.ok) throw new Error();
+  activity = await response.json();
+  renderEvents();
+ } catch {
+  $('events').textContent = 'Could not load activity. Try again.';
+ } finally {
+  $('readAudit').disabled = false;
+ }
+}
+$('openAudit').onclick = () => {
+ $('audit').showModal();
+ $('audit').scrollTop = 0;
+ readEvents();
+};
+$('closeAudit').onclick = () => $('audit').close();
+$('auditFilter').onchange = renderEvents;
+$('readAudit').onclick = readEvents;
+
 $('tiers').innerHTML=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'].map((t,i)=>'<span style="color:'+colors[i]+'">■ '+t+'</span>').join('');
 function loadDashboard() {
  today=data.today;
