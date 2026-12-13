@@ -966,12 +966,28 @@ function chart(scores,p){
  $('plot').innerHTML=svg+'</svg>';
  $('legend').innerHTML='<span class="teal">━ Score frequency</span><span>┄ Group mean '+fmt(avg(scores))+'</span><span class="pink">● '+p.label+' mean '+fmt(p.mean)+'</span>';
 }
+function streaks(games){
+ const dates=[...new Set(games.map(g=>g[0]))];
+ let streak=0,best=0;
+ for(let i=0;i<dates.length;i++){
+  streak=i&&days(dates[i],dates[i-1])===1?streak+1:1;
+  best=Math.max(best,streak);
+ }
+ if(days(today,dates.at(-1))>1)streak=0;
+ return {streak,best};
+}
 function detail(p){
- const dates=[...new Set(p.games.map(g=>g[0]))];let run=0,longest=0;
- dates.forEach((d,i)=>{run=i&&days(d,dates[i-1])===1?run+1:1;longest=Math.max(longest,run)});
  const a=p.scores, min=Math.min(...a),max=Math.max(...a);
  const points=a.map((v,i)=>(4+i*116/Math.max(1,a.length-1))+','+(35-(v-min)*30/Math.max(1,max-min))).join(' ');
- const items=[['Average',fmt(p.mean)],['Best',a.length?max:'—'],['Low',a.length?min:'—'],['Best streak',longest+'d'],['Known 100s',sum(p.games.map(g=>g[8]))/100]];
+ const items=[];
+ if(range===0){
+  items.push(['Score',a.length?a[0]:'—']);
+ }else{
+  items.push(['Average',fmt(p.mean)],['Best',a.length?max:'—'],['Low',a.length?min:'—']);
+  if(range===1) items.push(['Puzzles played',a.length]);
+  else items.push(['Best streak',streaks(p.games).best+'d']);
+ }
+ items.push(['Known 100s',sum(p.games.map(g=>g[8]))/100]);
  $('detail').innerHTML='<div class="row"><b class="pink">'+p.label+'</b>'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+(a.length>1?'<svg viewBox="0 0 125 40"><title>Scores in order · '+a.join(', ')+'</title><polyline fill="none" stroke="#47e8dc" stroke-width="2" points="'+points+'"/></svg>':'')+'</div>';
 }
 tabs.forEach((b,i)=>b.onclick=()=>{range=i;draw()});
@@ -983,13 +999,7 @@ function profileContent(player){
  if(!games.length)return '<div class="empty">No scores yet. Stats will appear after the first recorded game.</div>';
  const scores=games.map(g=>g[1]), total=sum(scores);
  const rank=1+players.filter(p=>sum(p.games.map(g=>g[1]))>total).length;
- const dates=[...new Set(games.map(g=>g[0]))];
- let streak=0,best=0;
- for(let i=0;i<dates.length;i++){
-  streak=i&&days(dates[i],dates[i-1])===1?streak+1:1;
-  best=Math.max(best,streak);
- }
- if(days(today,dates.at(-1))>1)streak=0;
+ const {streak,best}=streaks(games);
  const rounds=new Map();
  for(const p of players) for(const [,score,id] of p.games){
   if(!rounds.has(id))rounds.set(id,[]);
@@ -1005,10 +1015,24 @@ function profileContent(player){
  const mix=[10,15,30,60,85,100].map((_,i)=>sum(games.map(g=>g[3+i])));
  mix.push(total-sum(mix));
  const names=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'];
- const wins=history.filter(g=>g.place===1&&g.count>1).length;
+ const competitive=history.filter(g=>g.count>1);
+ const wins=competitive.filter(g=>g.place===1).length;
+ const podiumRounds=history.filter(g=>g.count>=3);
+ const podiums=podiumRounds.filter(g=>g.place<=3).length;
+ const gains=[];
+ for(let i=1;i<history.length;i++){
+  const current=history[i], previous=history[i-1];
+  if(current.id===previous.id+1) gains.push(current.score-previous.score);
+ }
+ const gain=Math.max(0,...gains);
+ metrics.push(
+  ['Win rate',competitive.length?fmt(100*wins/competitive.length)+'%':'—'],
+  ['Podiums',podiumRounds.length?podiums+'/'+podiumRounds.length:'—'],
+  ['Best rebound',gains.length?(gain?'+'+gain:'0'):'—']
+ );
  return '<div class="metrics">'+metrics.map(([label,v])=>'<div><small>'+label+'</small><b>'+v+'</b></div>').join('')+'</div>'+
   '<p class="comparison"><b class="teal">#'+rank+'</b> by total points · '+wins+' first-place finish'+(wins===1?'':'es')+' including ties</p>'+
-  '<small>Streaks count consecutive days with a score. Today stays open until midnight CT.</small>'+
+  '<small>Win rate counts puzzles with 2+ players. Podiums count top-three finishes with 3+ players. Best rebound is the biggest gain between consecutive puzzles. Today stays open until midnight CT.</small>'+
   '<h3>Score history</h3><div class="legend"><span class="teal">━ '+player.label+'</span><span class="pink">┄ Group average</span></div>'+
   trendChart(recent)+
   '<small>'+ (fmt(Math.abs(difference))==='0'?'Level with the group average':fmt(Math.abs(difference))+' points '+(difference>0?'above':'below')+' the group average')+' across the same puzzles.</small>'+
