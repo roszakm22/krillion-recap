@@ -357,7 +357,7 @@ export class RecapImage extends DurableObject {
     return this.auditTable().exec("SELECT occurred,source,summary FROM audit_events WHERE occurred >= ? ORDER BY occurred DESC,rowid DESC LIMIT 500", Date.now()-30*86400000).toArray();
   }
 
-  async refreshDashboard() {
+  async refreshDashboard(source = "Force update") {
     const id = crypto.randomUUID();
     const start = Date.now();
     const result = await this.pullScores();
@@ -373,7 +373,7 @@ export class RecapImage extends DurableObject {
       invalidSnapshot: "Teams returned an invalid snapshot.",
       storageFailed: "Failed to save scores.",
     };
-    await this.logEvent("Force update", description[result.status] + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id, start).catch(() => console.error("Refresh audit failed"));
+    await this.logEvent(source, description[result.status] + " Took " + ((Date.now()-start)/1000).toFixed(1) + "s.", id, start).catch(() => console.error("Refresh audit failed"));
     return result;
   }
 
@@ -496,6 +496,49 @@ function collectRecentScores(messages, through) {
   return collectPuzzleScores(messages, puzzleNumber(HISTORY_START), puzzleNumber(through) + 1);
 }
 
+export function weeklyPodium(data) {
+  // A Sunday preview uses the week in progress. Monday closes that same week.
+  const day = new Date(data.today).getUTCDay();
+  const end = puzzleNumber(data.today) - day;
+  const start = Math.max(end - 6, puzzleNumber(HISTORY_START));
+  const standings = [];
+  const puzzles = new Set();
+  for (const player of data.players) {
+    const games = player.games.filter(([, , id]) => id >= start && id <= end);
+    if (!games.length) continue;
+    for (const game of games) puzzles.add(game[2]);
+    const total = games.reduce((sum, game) => sum + game[1], 0);
+    standings.push({ name: player.label, total, plays: games.length });
+  }
+  if (!standings.length) return [];
+  standings.sort((a,b) => b.total - a.total || a.name.localeCompare(b.name));
+  const block = (text, style = {}) => ({ type: "TextBlock", text, wrap: true, ...style });
+  const body = [
+    block("MSOE   •   SWIM & DIVE", {color:"Good", weight:"Bolder", size:"Small"}),
+    block("🏆 Krillion weekly podium", {size:"ExtraLarge", weight:"Bolder", spacing:"Small"}),
+    block(dateLabel(puzzleDay(start)) + " – " + dateLabel(puzzleDay(end)), {isSubtle:true, spacing:"None"}),
+  ];
+  let rank = 0;
+  for (const [index, player] of standings.entries()) {
+    if (!index || player.total !== standings[index-1].total) rank = index + 1;
+    if (rank > 3) break;
+    const medal = ["🥇","🥈","🥉"][rank-1];
+    body.push({type:"ColumnSet", separator:true, spacing:"Medium", columns:[
+      {type:"Column",width:"stretch",items:[
+        block(medal + "  " + player.name, {size:"Large",weight:"Bolder"}),
+        block(player.plays + (player.plays === 1 ? " puzzle" : " puzzles") + " · " +
+          Math.round(player.total / player.plays) + " avg", {size:"Small",isSubtle:true,spacing:"None"})
+      ]},
+      {type:"Column",width:"auto",verticalContentAlignment:"Center",items:[
+        block(player.total.toLocaleString("en-US") + " pts", {size:"Medium",weight:"Bolder",color:rank===1?"Warning":"Default"})
+      ]}
+    ]});
+  }
+  body.push(block(standings.length + " players · " + puzzles.size + " puzzles · Ranked by total points",
+    {separator:true,spacing:"Medium",isSubtle:true,size:"Small"}));
+  return [{type:"AdaptiveCard",version:"1.4",msteams:{width:"Full"},body}];
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -532,6 +575,17 @@ export default {
       return new Response(null,{status:204});
     }
 
+    if (request.method === "POST" && url.pathname === "/dashboard/podium") {
+      if (request.headers.has("Origin")) return new Response("Forbidden", {status:403});
+      const ledger = env.RECAP_IMAGES.getByName("score-history");
+      const result = await ledger.refreshDashboard("Weekly podium");
+      // Wait for a fresh Teams read if another refresh holds the cooldown.
+      if (result.status !== "synced") {
+        return Response.json({error:"Score sync pending"}, {status:503,headers:{"Retry-After":"95"}});
+      }
+      const cards = weeklyPodium(result.data);
+      return Response.json({cards}, {headers:{"Cache-Control":"no-store"}});
+    }
     if (request.method === "POST" && url.pathname === "/dashboard/refresh") {
       if (request.headers.get("Origin") !== url.origin) {
         return new Response("Forbidden", { status: 403 });
@@ -826,7 +880,7 @@ if (playIntro()) {
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
 <button id="closeAudit" aria-label="Close audit">×</button></header>
-<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
+<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option>Weekly podium</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
 <small>Completed flow reports show Teams acceptance. Failed or interrupted runs may only appear in Power Automate.</small>
 <div id="events" aria-live="polite"></div></dialog>
 <dialog id="profile" aria-labelledby="profileName">
