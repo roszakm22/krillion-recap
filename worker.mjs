@@ -1023,10 +1023,15 @@ function profileContent(player){
  const mix=[10,15,30,60,85,100].map((_,i)=>sum(games.map(g=>g[3+i])));
  mix.push(total-sum(mix));
  const names=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'];
- const competitive=history.filter(g=>g.count>1);
- const wins=competitive.filter(g=>g.place===1).length;
- const podiumRounds=history.filter(g=>g.count>=3);
- const podiums=podiumRounds.filter(g=>g.place<=3).length;
+ const firstPuzzle=games[0][2];
+ let competitiveCount=0, podiumCount=0;
+ for(const [id,group] of rounds){
+  if(id<firstPuzzle)continue;
+  if(group.length>=2)competitiveCount++;
+  if(group.length>=3)podiumCount++;
+ }
+ const wins=history.filter(g=>g.count>=2&&g.place===1).length;
+ const podiums=history.filter(g=>g.count>=3&&g.place<=3).length;
  const gains=[];
  for(let i=1;i<history.length;i++){
   const current=history[i], previous=history[i-1];
@@ -1034,13 +1039,13 @@ function profileContent(player){
  }
  const gain=Math.max(0,...gains);
  metrics.push(
-  ['Win rate',competitive.length?fmt(100*wins/competitive.length)+'%':'—'],
-  ['Podiums',podiumRounds.length?podiums+'/'+podiumRounds.length:'—'],
+  ['Win rate',competitiveCount?fmt(100*wins/competitiveCount)+'%':'—'],
+  ['Podiums',podiumCount?podiums+'/'+podiumCount:'—'],
   ['Best rebound',gains.length?(gain?'+'+gain:'0'):'—']
  );
  return '<div class="metrics">'+metrics.map(([label,v])=>'<div><small>'+label+'</small><b>'+v+'</b></div>').join('')+'</div>'+
   '<p class="comparison"><b class="teal">#'+rank+'</b> by total points · '+wins+' first-place finish'+(wins===1?'':'es')+' including ties</p>'+
-  '<small>Win rate counts puzzles with 2+ players. Podiums count top-three finishes with 3+ players. Best rebound is the biggest gain between consecutive puzzles. Today stays open until midnight CT.</small>'+
+  '<small>Since your first score, skipped puzzles count as misses. Win rate requires 2+ players and podiums require 3+. Best rebound is the biggest gain between consecutive puzzles. Today stays open until midnight CT.</small>'+
   matchupPicker(player)+
   '<h3>Score history</h3><div class="legend"><span class="teal">━ '+player.label+'</span><span class="pink">┄ Group average</span></div>'+
   trendChart(recent)+
