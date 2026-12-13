@@ -678,23 +678,48 @@ body:has(dialog[open]){overflow:hidden}
 @media (prefers-reduced-motion:no-preference){
   #diveIntro.play{
     display:grid;place-items:center;position:fixed;inset:0;z-index:10;overflow:hidden;
-    background:radial-gradient(ellipse at 50% 42%,#0d4051,#071d2d 45%,#030c17 90%);
-    animation:surface 1.95s ease-in forwards;
+    --sweep: .94s 1.55s cubic-bezier(.45,0,.35,1) both;
   }
-  #diveIntro::before{
+  .oceanCurtain{
+    position:absolute;inset:0;animation:uncover var(--sweep);
+    background:radial-gradient(ellipse at 50% 42%,#0d4051,#071d2d 45%,#030c17 90%);
+  }
+  .oceanCurtain::before{
     content:"";position:absolute;inset:0;
     background:repeating-linear-gradient(0deg,#02112233 0 1px,transparent 1px 4px),
       radial-gradient(#79e7ee29 1px,transparent 1.3px) center/24px 24px;
     mask-image:radial-gradient(ellipse,#000,transparent 77%);
   }
-  .ping,.echo,.diveMark{position:absolute;top:42%;left:50%;translate:-50% -50%}
+  .ping,.echo{position:absolute;top:42%;left:50%;translate:-50% -50%}
   .ping,.echo{
     width:min(76vw,55vh,430px);aspect-ratio:1;border-radius:50%;
     border:1px solid #5bf8ec;box-shadow:0 0 18px #40faff36,inset 0 0 24px #40faff25;
     animation:sonar 1.42s .34s ease-out both;
   }
   .echo{animation-delay:.58s;border-style:dashed}
-  .diveMark{width:clamp(74px,14vmin,110px);height:auto;filter:drop-shadow(0 0 16px #ff69975c);animation:swim 1.7s both}
+  .schoolMark{
+    position:absolute;top:20%;left:50%;translate:-50% -50%;text-align:center;
+    animation:revealDive .38s both;filter:drop-shadow(0 3px #77132c)
+  }
+  .schoolMark svg{display:block;width:clamp(90px,18vmin,144px);height:auto}
+  .schoolMark span{display:block;font:bold 11px monospace;letter-spacing:.36em;padding-left:.36em;margin-top:6px}
+  .swimmer{
+    position:absolute;top:42%;left:0;width:clamp(54px,14vmin,110px);
+    translate:-50% -50%;animation:crossBoard var(--sweep)
+  }
+  .diveMark{display:block;width:100%;height:auto;filter:drop-shadow(0 0 15px #ff699778);animation:swim 1.55s both}
+  .swimmer::before{
+    content:"";position:absolute;right:50%;top:-60vh;width:26px;height:120vh;
+    background:linear-gradient(90deg,transparent,#39f5e766 87%,#aafffb);
+    animation:foam .94s 1.55s both;
+  }
+  .swimmer i{
+    position:absolute;right:90%;top:var(--lane);height:4px;width:var(--trail);
+    background:linear-gradient(90deg,transparent,#65fff3);animation:foam .74s 1.64s both;
+  }
+  @keyframes foam{0%,100%{opacity:0}25%,75%{opacity:.9}}
+  @keyframes uncover{from{clip-path:inset(0 0 0 0)}to{clip-path:inset(0 0 0 120%)}}
+  @keyframes crossBoard{from{transform:translateX(0)}to{transform:translateX(120vw)}}
   .diveTitle{position:absolute;top:54%;text-align:center;animation:revealDive .5s .4s both}
   .diveTitle b{
     font:900 clamp(30px,9vw,68px)/1 monospace;letter-spacing:.12em;padding-left:.12em;
@@ -708,33 +733,45 @@ body:has(dialog[open]){overflow:hidden}
   }
   @keyframes rise{from{transform:translate(0,24vh);opacity:0}30%{opacity:.8}to{transform:translate(16px,-32vh);opacity:0}}
   @keyframes swim{
-    0%{transform:translate(-48vw,16vh) rotate(-22deg) scale(.4);opacity:0}
-    26%{transform:translate(5px,-8px) rotate(7deg);opacity:1}
-    42%{transform:translateY(4px) rotate(-3deg)}
-    82%{transform:translateY(-5px)}
-    100%{transform:translateY(-12px) scale(1.08)}
+    0%{transform:translate(110vw,-12vh) rotate(15deg)}
+    30%{transform:translate(50vw,0) rotate(-7deg)}
+    55%{transform:translate(50vw,-1vh) rotate(4deg)}
+    86%{transform:translate(-18vw,3vh)}
+    100%{transform:translate(0,0) scaleX(-1)}
   }
   @keyframes sonar{from{transform:scale(.12);opacity:.95}to{transform:scale(1.65);opacity:0}}
   @keyframes revealDive{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-  @keyframes surface{0%,77%{opacity:1}100%{opacity:0;visibility:hidden}}
 }
 </style>
 <div id="diveIntro" aria-hidden="true">
+  <div class="oceanCurtain">
+  <div class="schoolMark">
+    <svg viewBox="-1 -1 27 9" fill="#ff334f" stroke="#fff" stroke-width=".38" shape-rendering="crispEdges">
+      <path d="M0 7V0h2v1h1v1h1V1h1V0h2v7H5V3H4v2H3V3H2v4z
+        M9 0h4v2h-3v1h3v1h1v2h-1v1H8V5h4V4H9V3H8V1h1z
+        M16 0h3v1h1v5h-1v1h-3V6h-1V1h1z M17 2v3h1V2z
+        M21 0h4v2h-2v1h2v1h-2v1h2v2h-4z" fill-rule="evenodd"/>
+    </svg><span>RAIDERS</span>
+  </div>
   <i class="ping"></i><i class="echo"></i>
   ${Array.from({length:32}, (_,i) =>
     '<i class="bubble" style="--x:' + ((i*37)%100) + '%;--y:' + ((i*61)%105) +
     '%;--size:' + (3+i%7) + 'px;--delay:-' + (i%11)/10 + 's"></i>'
   ).join('')}
-  ${shrimp.replace('<svg ', '<svg class="diveMark" ')}
   <div class="diveTitle"><b>KRILLION</b><span>DAILY DIVE · #${puzzleNumber(data.today)}</span></div>
+  </div>
+  <div class="swimmer">
+    <i style="--lane:22%;--trail:14vw"></i><i style="--lane:48%;--trail:22vw"></i><i style="--lane:75%;--trail:10vw"></i>
+    ${shrimp.replace('<svg ', '<svg class="diveMark" ')}
+  </div>
 </div>
 <script type="module">
 const intro = document.getElementById('diveIntro');
 function playIntro() {
   if (!matchMedia('(prefers-reduced-motion: no-preference)').matches) return false;
   try {
-    if (sessionStorage.getItem('krillion.dive')) return false;
-    sessionStorage.setItem('krillion.dive','1');
+    if (sessionStorage.getItem('krillion.dive.v2')) return false;
+    sessionStorage.setItem('krillion.dive.v2','1');
   } catch { /* The intro also works when storage is disabled. */ }
   return true;
 }
@@ -746,7 +783,7 @@ if (playIntro()) {
   intro.addEventListener('click',finish);
   document.addEventListener('keydown',finish);
   intro.classList.add('play');
-  setTimeout(finish,2000);
+  setTimeout(finish,2520);
 } else intro.remove();
 </script>
 <main>
