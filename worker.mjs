@@ -323,6 +323,50 @@ export class RecapImage extends DurableObject {
     }));
   }
 
+  async reminderCheck(messages, run) {
+    const now = new Date();
+    const today = CENTRAL.format(now);
+    const puzzle = puzzleNumber(today);
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(now);
+    const skip = async reason => {
+      await this.logEvent("Reminders", "Skipped #" + puzzle + ". " + reason);
+      return { allowed: false, run, submitted: [], eligible: [] };
+    };
+    // The old flow already sent reminders for #152.
+    if (puzzle <= 152 || clock < "11:30" || clock >= "12:00") {
+      return skip("Already processed or outside the reminder window.");
+    }
+    const chat = "19:9a73068c493e49d5a50f5a0138cc72ed@thread.v2";
+    if (!messages.length || messages.some(m => !m || (m.chatId && m.chatId !== chat))) {
+      return skip("Missing or unexpected chat data.");
+    }
+    const scores = collectRecentScores(messages, today);
+    await this.recordAndSummarize(scores, today);
+    // A full page can omit early scores. Require coverage back to the previous
+    // evening before treating an absent score as a missed submission.
+    const oldest = Math.min(...messages.map(m => Date.parse(m.createdDateTime)));
+    const cutoff = Date.parse(today + "T04:00:00Z"); // 11 PM CDT or 10 PM CST the night before.
+    if (!Number.isFinite(oldest) || (messages.length >= 50 && oldest > cutoff)) {
+      return skip("Incomplete chat history. No reminders authorized.");
+    }
+    const sql = this.ctx.storage.sql;
+    const rows = sql.exec(
+      "SELECT lower(trim(player_id)) AS id, max(puzzle) AS latest FROM scores WHERE puzzle BETWEEN ? AND ? GROUP BY lower(trim(player_id))",
+      puzzle - 3, puzzle
+    ).toArray();
+    const submitted = rows.filter(r => r.latest === puzzle).map(r => r.id);
+    const eligible = rows.filter(r => r.latest < puzzle).map(r => r.id);
+    // Reserve once before returning IDs. An interrupted send must not replay.
+    sql.exec("CREATE TABLE IF NOT EXISTS reminder_runs (puzzle INTEGER PRIMARY KEY, run TEXT NOT NULL)");
+    const claim = sql.exec("INSERT OR IGNORE INTO reminder_runs VALUES (?, ?) RETURNING puzzle", puzzle, run).toArray();
+    if (!claim.length) return skip("A reminder run already claimed this puzzle.");
+    await this.logEvent("Reminders", "Checked #" + puzzle + " against saved scores and " + messages.length +
+      " chat messages. " + submitted.length + " submitted. Awaiting Teams results.");
+    return { allowed: true, run, submitted, eligible };
+  }
+
   async dailyScores(day) {
     const number = puzzleNumber(day);
     const players = this.ctx.storage.sql.exec(
@@ -579,6 +623,17 @@ export default {
       const events = await env.RECAP_IMAGES.getByName("score-history").events();
       return Response.json(events, {headers: {"Cache-Control":"no-store", "X-Robots-Tag":"noindex"}});
     }
+    if (request.method === "POST" && url.pathname === "/reminders/check") {
+      if (!env.RECAP_KEY || request.headers.get("Authorization") !== "Bearer " + env.RECAP_KEY) {
+        return new Response("Unauthorized", {status:401});
+      }
+      const input = await request.json().catch(() => null);
+      if (!Array.isArray(input?.messages) || typeof input.run !== "string" || !input.run.trim()) {
+        return new Response("Invalid reminder request", {status:400});
+      }
+      const ledger = env.RECAP_IMAGES.getByName("score-history");
+      return Response.json(await ledger.reminderCheck(input.messages, input.run), {headers:{"Cache-Control":"no-store"}});
+    }
     if (request.method === "POST" && url.pathname === "/audit") {
       if (!env.RECAP_KEY || request.headers.get("Authorization") !== `Bearer ${env.RECAP_KEY}`) {
         return new Response("Unauthorized", {status:401});
@@ -590,7 +645,7 @@ export default {
       const checked = Number.isInteger(details.checked) ? details.checked : 0;
       const parts = ["Read " + checked + " chat messages."];
       if (payload.flow === "reminders" && Array.isArray(details.decisions)) {
-        const labels = {sent:"DM sent",submitted:"Already submitted",inactive:"Inactive",missingContact:"Missing contact",failed:"DM failed"};
+        const labels = {sent:"DM sent",submitted:"Already submitted",inactive:"Inactive",missingContact:"Missing contact",failed:"DM failed",held:"Held"};
         for (const [key,label] of Object.entries(labels)) {
           const names = details.decisions.filter(item=>item?.decision===key).map(item=>firstName(String(item.name || "Player")));
           if (names.length) parts.push(label + " · " + names.join(", "));
