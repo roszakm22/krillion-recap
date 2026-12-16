@@ -798,6 +798,38 @@ button:hover,select:hover{border-color:#59d3d9}button:focus-visible,select:focus
 footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tiers{margin-top:14px;font-size:12px}.grid{margin-top:14px}
 @media(max-width:800px){.grid,.stats{grid-template-columns:1fr 1fr}main{padding:16px}.top{flex-wrap:wrap}.row{flex-wrap:wrap}section,article{padding:14px}header small{max-width:46%;text-align:right}.micro{font-size:10px}article strong{font-size:23px}}
 @media(max-width:550px){.grid{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1}.stats{gap:8px}header b{font-size:17px;letter-spacing:1px}article small{font-size:11px}.detail .row{justify-content:flex-start;gap:14px 22px}.tag{font-size:10px}}
+
+.modes{margin:18px 0}.modes [aria-pressed=true],#explore[aria-expanded=true]{color:#041b2b;background:#50e3d7}
+#ocean .row{flex-wrap:wrap}#ocean input{accent-color:#47e8dc;max-width:100%}
+#terrain{width:100%;height:clamp(330px,48vw,510px);touch-action:pan-y;cursor:grab;background:radial-gradient(ellipse at 48% 70%,#11364c,#040f20);border-radius:9px;margin:14px 0}
+#depths .row:last-child{margin-top:14px}
+#clock{width:100%;margin:14px 0}
+#pool{perspective:900px;background:#061629;padding:6px 0;margin-bottom:10px;border-radius:8px;overflow:hidden}
+.lane{display:grid;width:100%;grid-template-columns:minmax(68px,13%) 1fr minmax(49px,9%);align-items:center;padding:0 6px;border:0;border-radius:0;background:transparent;color:#def7ff;text-align:right;font:600 13px monospace;height:31px}
+.lane:hover,.lane:focus-visible{background:#204c60;outline-offset:-2px}
+.lane b{text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.water{position:relative;height:100%;margin:0 6px;border-right:3px dashed #fff9;background:repeating-linear-gradient(90deg,#acefff20 0 1px,transparent 1px 10%),linear-gradient(#06405f,#086081 56%,#064969);transform:skewX(-8deg)}
+.water:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:repeating-linear-gradient(90deg,#ff657f 0 6px,#08283f 6px 8px,#ffbd70 8px 14px,#08283f 14px 16px);opacity:.65}
+.wake{position:absolute;left:0;top:7px;height:20px;background:linear-gradient(90deg,transparent,var(--ink));clip-path:polygon(0 0,75% 18%,60% 35%,100% 42%,100% 66%,70% 93%,79% 71%,0 100%);opacity:.68}
+.racer{position:absolute;width:30px;height:22px;top:4px;filter:drop-shadow(0 3px 0 #002948)}
+.running .stroke{transform-origin:18px 10px;animation:stroke .64s linear infinite}
+@keyframes stroke{to{transform:rotate(360deg)}}
+#tank{isolation:isolate;position:relative;overflow:hidden;border-radius:10px;margin:16px 0;background:repeating-linear-gradient(#0001 0 1px,transparent 1px 4px),linear-gradient(114deg,transparent 7%,#89fff616 7% 11%,transparent 11% 14%,#89fff610 14% 22%,transparent 22% 54%,#89fff611 54% 64%,transparent 64%),radial-gradient(ellipse at 35% 0,#167d92,transparent 60%),linear-gradient(#0b536b,#092a47 51%,#050f24);border-top:3px solid #48cfc7}
+#reef{width:100%;height:74px;position:absolute;bottom:0;left:0;z-index:-1}
+.fish{position:absolute;translate:-50% -50%;border:0;background:none;padding:0;font:600 12px monospace;color:white;text-shadow:0 2px 3px #001320;animation:drift var(--period) ease-in-out infinite alternate;animation-delay:var(--phase)}
+.fish svg{display:block;overflow:visible;margin:0 auto 4px;filter:drop-shadow(1px 2px 0 #143551) drop-shadow(1px 2px 0 #052436) drop-shadow(0 6px 3px #00142a88);animation:bob 2.7s ease-in-out infinite alternate;animation-delay:var(--phase)}
+.fish span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fish em{display:block;font:11px monospace;color:#bcdeed}
+.fish:hover,.fish:focus-visible{z-index:2;background:#06162ad9;animation-play-state:paused;outline:1px solid #47e8dc}
+.foam{position:absolute;border:1px solid #b7ffff88;border-radius:50%;bottom:-12px;animation:floatUp 14s linear infinite;pointer-events:none}
+@keyframes floatUp{to{bottom:105%;translate:16px 0}}
+@keyframes bob{to{transform:perspective(150px) translateY(-5px) translateZ(12px) rotateY(-28deg) rotate(-6deg)}}
+@keyframes drift{from{transform:translateX(-8%)}to{transform:translateX(8%)}}
+#tank.still *{animation-play-state:paused}
+#scale{margin-bottom:8px}
+@media(max-width:550px){.lane{font-size:11px;height:34px;padding:0 3px}.water{margin:0 3px}#depths input{width:42%}}
+@media(prefers-reduced-motion:reduce){.running .stroke{animation:none}}
+
 body:has(dialog[open]){overflow:hidden}
 #profile{padding:0;width:min(585px,95vw);max-width:none;max-height:91dvh;overflow:auto;overscroll-behavior:contain;color:inherit;background:#0a1b2b;border:1px solid #305165;border-radius:18px;box-shadow:0 18px 90px #0009}
 #profile::backdrop{background:#010810c9;backdrop-filter:blur(5px)}
@@ -964,10 +996,26 @@ if (playIntro()) {
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
+<div class="row modes"><div><button id="oceanMode">Ocean</button> <button id="oldMode">Classic</button></div><button id="explore" aria-expanded="false">◇ The Trench</button></div>
+<div id="ocean" hidden>
+<section id="depths" hidden>
+<div class="row"><h2>The Trench</h2><button id="surface">Close ×</button></div>
+<small>Height shows points per puzzle. Gaps mean no score. Drag sideways to rotate.</small>
+<canvas id="terrain" aria-label="3D score history"></canvas>
+<div class="row"><select id="focusFish" aria-label="Trench player"></select><input type="range" id="bearing" min="-65" max="65" value="28" aria-label="Rotation"><input type="range" id="zoom" min="65" max="180" value="100" aria-label="Zoom"></div>
+<div class="row"><small id="readout"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
+</section>
+<section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
+<input type="range" id="clock" aria-label="Race timeline" min="0" step="0.01">
+<div id="pool"></div><small>Distance shows cumulative points against the leading final total. Tap a lane for stats.</small></section>
+<section><div class="row"><div><h2>Krill aquarium</h2><small>Size by total · Depth and color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
+<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a krill for stats. Dim krill near the bottom are inactive or have never played.</small></section>
+</div>
+<div id="classic">
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
 <div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player for all-time stats</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
 <div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
-<footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
+</div><footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
@@ -1100,6 +1148,7 @@ function draw(){
   const parts=colors.slice(0,6).map((_,i)=>sum(q.games.map(g=>g[i+3])));parts.push(q.total-sum(parts));
   return '<button class="player" aria-haspopup="dialog" aria-pressed="'+(q.id===selected)+'" data-id="'+q.id+'"><div class="row"><b><span class="rank" style="color:'+(['#ffcd68','#ccd8e5','#e79960'][rank-1]&&played?['#ffcd68','#ccd8e5','#e79960'][rank-1]:'#8ea7bc')+'">'+(played?'#'+rank:'—')+'</span>'+q.label+'</b><span class="tag '+(!q.gap?'teal':q.gap>=4?'pink':'')+'">● '+(!q.last?'No scores':!q.gap?'Submitted':q.gap>=4?'Inactive':'Pending')+'</span></div><div class="bar">'+parts.map((v,i)=>'<i style="width:'+100*v/high+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="row"><strong>'+ (played?q.total.toLocaleString():'—')+' <small>pts</small></strong><small>'+fmt(q.mean)+' avg · '+played+' plays</small></div><small>'+(q.last?'Last score · '+date(q.last):'No recorded scores')+'</small></button>';
  }).join('');
+ if(typeof renderOcean==='function')renderOcean(ranked,high);
 }
 function chart(scores,p){
  const w=Math.max(240,$('plot').clientWidth), h=184, right=w-18;
@@ -1258,7 +1307,7 @@ $('profileBody').onchange=e=>{
 const profile=$('profile');
 $('profileClose').onclick=()=>profile.close();
 profile.onclick=e=>{if(e.target===profile)profile.close()};
-profile.onclose=()=>{const card=$('cards').querySelector('[data-id="'+selected+'"]');if(card)card.focus({preventScroll:true})};
+profile.onclose=()=>{const card=($('classic')?.hidden?$('tank'):$('cards')).querySelector('[data-id="'+selected+'"]');if(card)card.focus({preventScroll:true})};
 $('cards').onclick=e=>{
  const card=e.target.closest('button');
  if(!card)return;
@@ -1269,6 +1318,214 @@ $('cards').onclick=e=>{
  profile.showModal();
  profile.scrollTop=0;
 };
+// Dashboard-only views. Never call the sync or messaging endpoints.
+function mountOcean(){
+ let classic=false, frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ try{ classic=localStorage.getItem('krillionView')==='classic' }catch{}
+ let frame, history=[], school=[], offset=0, plotPoints=[];
+ const shades=['#acd2e7','#3adcfb','#ff716e','#b596ff','#ffcc56'];
+ const tint=v=>v==null?'#849cb1':shades[v<=150?0:v<=250?1:v<=350?2:v<450?3:4];
+ const mode=old=>{
+  classic=old;
+  $("classic").hidden=!old;
+  try{localStorage.setItem('krillionView',old?'classic':'ocean')}catch{}
+  draw();
+ };
+ $('oldMode').onclick=()=>mode(true);
+ $('oceanMode').onclick=()=>mode(false);
+ $('explore').onclick=()=>{
+  if(classic)mode(false);
+  $('depths').hidden=!$('depths').hidden;
+  $('explore').setAttribute('aria-expanded',!$('depths').hidden);
+  terrain();
+ };
+ $('surface').onclick=$('explore').onclick;
+ function animate(){
+  $('tank').classList.toggle('still',frozen);
+  $('motion').textContent=frozen?'Resume':'Pause';
+ }
+ $('motion').onclick=()=>{frozen=!frozen;animate()};
+ $('scale').innerHTML=['0–150','151–250','251–350','351–449','450+'].map((v,i)=>'<span style="color:'+shades[i]+'">■ '+v+'</span>').join('');
+ function aquarium(high){
+  const tank=$('tank'), cols=Math.max(1,Math.floor(tank.clientWidth/100));
+  const weekly=players.map(p=>sum(p.games.filter(g=>g[0]>=data.monday).map(g=>g[1])));
+  const lead=Math.max(0,...weekly);
+  const depth=p=>p.gap>=4||p.mean==null?1:1-Math.min(1,p.mean/500);
+  const list=[...school].sort((a,b)=>depth(a)-depth(b));
+  const rows=Math.ceil(list.length/cols);
+  tank.style.height=rows*126+72+'px';
+  let art='<svg id="reef" viewBox="0 0 600 74" preserveAspectRatio="none" shape-rendering="crispEdges">';
+  for(let i=0;i<60;i++){
+   const y=46+Math.round(10*Math.sin(i*.42));
+   art+='<path fill="#10304a" d="M'+i*10+' '+y+'h10v36h-10z"/>';
+   if(i%6===0)art+='<path fill="'+(i%4?'#167483':'#614579')+'" d="M'+i*10+' '+y+'v-26h3v14h4v-8h3v11h-7v12z"/>';
+   art+='<path fill="#06182b" d="M'+i*10+' '+(y+7+i%4*3)+'h10v30h-10z"/>';
+  }
+  art+='</svg>';
+  for(let i=0;i<45;i++)art+='<i class="foam" style="left:'+i*37%100+'%;width:'+(3+i%7)+'px;aspect-ratio:1;animation-delay:-'+(i*3.31%14)+'s"></i>';
+  tank.innerHTML=art;
+  list.forEach((p,i)=>{
+   const b=document.createElement('button'),row=Math.floor(i/cols),n=Math.min(cols,list.length-row*cols);
+   const status=!p.last?'No scores':p.gap>=4?'Inactive':p.gap?'Pending':'Submitted';
+   const crown=lead>0&&weekly[p.id]===lead;
+   const size=32+22*Math.sqrt(p.total/high);
+   b.className='fish';b.dataset.id=p.id;
+   b.style.cssText='left:'+(i%cols+.5)*100/n+'%;top:'+(64+row*126+depth(p)*23)+'px;width:'+92/n+'%;--period:'+(4+i%4)+'s;--phase:-'+i*1.7+'s';
+   b.title=p.label+' · '+status+' · '+fmt(p.mean)+' avg · '+p.total+' pts'+(crown?' · Weekly leader':'');
+   b.setAttribute('aria-label',b.title);
+   b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 22" width="'+size+'" shape-rendering="crispEdges" style="opacity:'+(p.gap>=4 ? .52 : 1)+'">'+
+    (crown?'<path fill="#ffd45b" d="M7 0l3 2 2-2 2 2 3-2v4H7z"/>':'')+
+    '<g transform="'+(i%2?'translate(24 0) scale(-1 1)':'')+'"><path fill="'+tint(p.mean)+'" d="M0 5h7v1H0zm7 1h3v2H7zM2 8h14v1h3v2h2v3h2v4h-3v2h-4v-3h2v-3h-5v2h-2v-2H9v3H7v-3H4v-2H2z"/>'+
+    '<path fill="#fff8" d="M3 8h12v1H3zm12 1h3v1h-3z"/><path fill="#031627" d="M5 10h2v2H5zm7-1h1v5h-1zm4 1h1v4h-1zm3 3h2v1h-2z"/><path fill="#05203955" d="M4 13h14v1H4zm14 1h3v2h-3z"/></g></svg>'+
+    '<span>'+p.label+'</span><em>'+(p.games.length?p.total.toLocaleString()+' pts':'—')+' · '+status+'</em>';
+   tank.append(b);
+  });
+  if(!list.length)tank.textContent='Waiting for the roster';
+  animate();
+ }
+ function stop(){
+  cancelAnimationFrame(frame);frame=0;
+  $('pool').classList.remove('running');$('replay').textContent='▶ Replay';
+ }
+ function race(high){
+  const clock=$('clock'),pool=$('pool');
+  const lanes=school.filter(p=>p.games.length);
+  pool.innerHTML=lanes.length?'':'<div class="empty">No scores yet for this period.</div>';
+  const ids=[...new Set(lanes.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
+  const entries=lanes.map(p=>{
+   const lane=document.createElement('button');
+   lane.className='lane';lane.dataset.id=p.id;
+   const place=1+lanes.filter(q=>q.total>p.total).length;
+   lane.style.setProperty('--ink',['#ffce58','#d4e4ed','#ff9565'][place-1]||'#50e7df');
+   lane.innerHTML='<b>'+p.label+'</b><span class="water"><i class="wake"></i><svg class="racer" viewBox="0 0 30 22" shape-rendering="crispEdges"><path fill="#baffff" d="M0 9h6v2H0zm2 6h9v2H2z"/><path fill="var(--ink)" d="M5 12h5V9h10V6h7v7h-6v2H5z"/><path fill="#031527" d="M24 9h4v2h-4z"/><path class="stroke" fill="#ffe6c2" d="M16 10V4h7v3h-4v3z"/></svg></span><strong style="color:var(--ink)"></strong>';
+   pool.append(lane);
+   const totals=[0],scores=new Map(p.games.map(g=>[g[2],g[1]]));
+   for(const id of ids)totals.push(totals.at(-1)+(scores.get(id)||0));
+   return {lane,totals,p};
+  });
+  clock.max=ids.length;clock.value=ids.length;
+  clock.disabled=$('replay').disabled=!ids.length;
+  function paint(){
+   const v=+clock.value,k=Math.floor(v);
+   $('lap').textContent=(ids.length?(v?'Through #'+ids[Math.ceil(v)-1]:'At the blocks')+' · ':'')+tabs[range].textContent+' · '+entries.length+' swimmers';
+   for(const {lane,totals,p} of entries){
+    const val=Math.round(totals[k]+((totals[k+1]??totals[k])-totals[k])*(v-k)),x=val/high;
+    lane.querySelector('strong').textContent=val;
+    lane.querySelector('.wake').style.width=x*100+'%';
+    lane.querySelector('svg').style.left='calc('+x*100+'% - '+x*30+'px)';
+    lane.title=p.label+' · '+val+' points';
+   }
+  }
+  clock.oninput=()=>{stop();paint()};
+  $('replay').onclick=()=>{
+   if(frame){stop();$('replay').textContent='▶ Resume';return}
+   if(+clock.value>=ids.length)clock.value=0;
+   const initial=+clock.value,start=performance.now();
+   pool.classList.add('running');$('replay').textContent='Ⅱ Pause';
+   function tick(now){
+    clock.value=initial+(now-start)*ids.length/Math.min(25000,2200+ids.length*950);
+    paint();
+    if(+clock.value<ids.length)frame=requestAnimationFrame(tick);else stop();
+   }
+   frame=requestAnimationFrame(tick);
+  };
+  paint();
+ }
+
+ const canvas=$('terrain'),focus=$('focusFish');
+ function terrain(){
+  if(classic||$('depths').hidden)return;
+  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,2);
+  canvas.width=w*r;canvas.height=h*r;
+  const ctx=canvas.getContext('2d');ctx.scale(r,r);
+  const ids=history.slice(offset,offset+14);
+  $('older').disabled=!offset;$('newer').disabled=offset+14>=history.length;
+  plotPoints=[];
+  $('readout').textContent=ids.length?'#'+ids[0]+' – #'+ids.at(-1)+' · Tap a peak for its score':'No scores yet';
+  if(!ids.length)return;
+  const angle=$('bearing').value*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+  const scale=Math.min(w*.72,h*1.17)*$('zoom').value/100;
+  const peak=Math.max(500,...school.map(p=>Math.max(0,...p.games.map(g=>g[1]))));
+  const project=(x,z,y)=>{
+   const depth=x*s+z*c, k=scale/(1.15-depth*.24);
+   return [w/2+(x*c-z*s)*k,h*.63+(.43*depth-y*.45)*k,depth];
+  };
+  const poly=(pts,fill,stroke)=>{
+   ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y);
+   ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.stroke();
+  };
+  const cells=[],nx=ids.length,nz=school.length;
+  school.forEach((p,j)=>{
+   const map=new Map(p.games.map(g=>[g[2],g[1]]));
+   ids.forEach((id,i)=>{
+    const x=(i+.5)/nx-.5,z=((j+.5)/nz-.5)*.83,v=map.get(id);
+    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+a*.42/nx,z+b*.34/nz]);
+    const base=corners.map(pt=>project(...pt,0));
+    poly(base,'#0c3046','#23516a');
+    if(v==null)return;
+    const y=Math.max(.008,v/peak);
+    cells.push({base,cap:corners.map(pt=>project(...pt,y)),top:project(x,z,y),p,v,id});
+   });
+  });
+  cells.sort((a,b)=>a.top[2]-b.top[2]);
+  for(const {base,cap,top,p,v,id} of cells){
+   const color=tint(v),active=focus.value===''||p.id===+focus.value;
+   ctx.globalAlpha=active?1:.13;
+   for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    if((base[i][2]+base[j][2])/2<top[2])continue;
+    const face=[base[i],base[j],cap[j],cap[i]];
+    poly(face,color,'#04142b66');poly(face,i%2?'#06173399':'#06173355','#081a3355');
+   }
+   poly(cap,color,'#ffffff66');
+   if(active)plotPoints.push({top,p,v,id});
+  }
+  ctx.globalAlpha=1;ctx.fillStyle='#d6faff';ctx.font='12px monospace';
+  for(const i of new Set([0,nx-1])){
+   const [x,y]=project((i+.5)/nx-.5,.45,0);
+   ctx.fillText('#'+ids[i],Math.max(4,Math.min(w-48,x-14)),Math.min(h-8,y+14));
+  }
+ }
+ let drag;
+ canvas.onpointerdown=e=>{drag=[e.clientX,+$('bearing').value];canvas.setPointerCapture(e.pointerId)};
+ canvas.onpointermove=e=>{
+  if(drag){$('bearing').value=drag[1]+(e.clientX-drag[0])*.35;terrain();return}
+  inspect(e);
+ };
+ function inspect(e){
+  const rect=canvas.getBoundingClientRect();
+  let distance=30;
+  for(const {top,p,v,id} of plotPoints){
+   const d=Math.hypot(e.clientX-rect.left-top[0],e.clientY-rect.top-top[1]);
+   if(d<distance){distance=d;$('readout').textContent=p.label+' · #'+id+' · '+v+' pts'}
+  }
+ }
+ canvas.onpointerup=e=>{drag=null;inspect(e)};
+ canvas.onpointercancel=()=>drag=null;
+ $('bearing').oninput=$('zoom').oninput=focus.onchange=terrain;
+ $('older').onclick=()=>{offset=Math.max(0,offset-14);terrain()};
+ $('newer').onclick=()=>{offset=Math.min(Math.max(0,history.length-14),offset+14);terrain()};
+ $('pool').onclick=$('tank').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  stop();$('cards').querySelector('[data-id="'+b.dataset.id+'"]').click();
+ };
+ return (ranked,high)=>{
+  stop();
+  $('ocean').hidden=classic;$('classic').hidden=!classic;
+  $('oldMode').setAttribute('aria-pressed',classic);$('oceanMode').setAttribute('aria-pressed',!classic);
+  $('explore').setAttribute('aria-expanded',!classic&&!$('depths').hidden);
+  if(classic){$('depths').hidden=true;return}
+  school=ranked;
+  history=[...new Set(school.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
+  offset=Math.max(0,history.length-14);
+  const name=focus.selectedOptions[0]?.textContent;
+  focus.replaceChildren(new Option('All swimmers',''));
+  school.forEach(p=>focus.add(new Option(p.label,p.id,false,p.label===name)));
+  race(high);aquarium(high);terrain();
+ };
+}
+const renderOcean=typeof document.createElement==='function'?mountOcean():null;
+
 let width=innerWidth;window.onresize=()=>{if(width!==innerWidth){width=innerWidth;draw()}};
 draw();
 </script></html>`;
