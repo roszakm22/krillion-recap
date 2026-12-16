@@ -816,15 +816,31 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 @keyframes stroke{to{transform:rotate(360deg)}}
 #tank{isolation:isolate;position:relative;overflow:hidden;border-radius:10px;margin:16px 0;background:repeating-linear-gradient(#0001 0 1px,transparent 1px 4px),linear-gradient(114deg,transparent 7%,#89fff616 7% 11%,transparent 11% 14%,#89fff610 14% 22%,transparent 22% 54%,#89fff611 54% 64%,transparent 64%),radial-gradient(ellipse at 35% 0,#167d92,transparent 60%),linear-gradient(#0b536b,#092a47 51%,#050f24);border-top:3px solid #48cfc7}
 #reef{width:100%;height:74px;position:absolute;bottom:0;left:0;z-index:-1}
-.fish{position:absolute;translate:-50% -50%;border:0;background:none;padding:0;font:600 12px monospace;color:white;text-shadow:0 2px 3px #001320;animation:drift var(--period) ease-in-out infinite alternate;animation-delay:var(--phase)}
-.fish svg{display:block;overflow:visible;margin:0 auto 4px;filter:drop-shadow(1px 2px 0 #143551) drop-shadow(1px 2px 0 #052436) drop-shadow(0 6px 3px #00142a88);animation:bob 2.7s ease-in-out infinite alternate;animation-delay:var(--phase)}
+.level{position:relative;height:68px;margin:0 8px;border-bottom:1px solid #96e9ff12;display:flex;align-items:center;gap:6px;font:12px monospace;font-variant-numeric:tabular-nums}
+.level>b{width:26px;text-align:center;font-size:13px;color:var(--medal)}
+.level>span{width:68px;color:white;font-weight:700}
+.level small{display:block;font-size:11px;font-weight:400;color:#bad6df}
+.channel{position:relative;flex:1;height:100%;min-width:0;container-type:inline-size}
+.fish{position:absolute;left:0;top:0;width:min(94px,100%);height:100%;padding:0;border:0;background:transparent;font:600 12px monospace;color:white;text-shadow:0 2px 3px #001320;animation:cruise var(--period) linear var(--phase) infinite}
+.fish svg{display:block;overflow:visible;margin:0 auto 2px;filter:drop-shadow(1px 2px 0 #143551) drop-shadow(0 4px 2px #00142a88);animation:turnKrill var(--period) linear var(--phase) infinite,fin 2.2s ease-in-out var(--phase) infinite alternate}
 .fish span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fish em{display:block;font:11px monospace;color:#bcdeed}
-.fish:hover,.fish:focus-visible{z-index:2;background:#06162ad9;animation-play-state:paused;outline:1px solid #47e8dc}
+.fish:focus-visible{outline:1px solid #47e8dc;animation-play-state:paused}
+@media(hover:hover){.fish:hover{animation-play-state:paused;background:#06162a55}}
+.fish:active,.fish:active svg,.fish:focus-visible svg{animation-play-state:paused}
+@media(hover:hover){.fish:hover svg{animation-play-state:paused}}
 .foam{position:absolute;border:1px solid #b7ffff88;border-radius:50%;bottom:-12px;animation:floatUp 14s linear infinite;pointer-events:none}
 @keyframes floatUp{to{bottom:105%;translate:16px 0}}
-@keyframes bob{to{transform:perspective(150px) translateY(-5px) translateZ(12px) rotateY(-28deg) rotate(-6deg)}}
-@keyframes drift{from{transform:translateX(-8%)}to{transform:translateX(8%)}}
+@keyframes fin{from{translate:0 -2px;rotate:-5deg}to{translate:0 2px;rotate:5deg}}
+@keyframes cruise{
+ 0%,100%{transform:translateX(calc(0cqw - 0%))}
+ 12%{transform:translateX(calc(19cqw - 19%))}
+ 34%{transform:translateX(calc(77cqw - 77%))}
+ 49%,51%{transform:translateX(calc(100cqw - 100%))}
+ 70%{transform:translateX(calc(57cqw - 57%))}
+ 88%{transform:translateX(calc(16cqw - 16%))}
+ 99%{transform:translateX(calc(0cqw - 0%))}
+}
+@keyframes turnKrill{0%,48%,100%{transform:scaleX(-1)}51%,98%{transform:scaleX(1)}}
 #tank.still *{animation-play-state:paused}
 #scale{margin-bottom:8px}
 @media(max-width:550px){.lane{font-size:11px;height:34px;padding:0 3px}.water{margin:0 3px}#depths input{width:42%}}
@@ -1000,7 +1016,7 @@ if (playIntro()) {
 <div id="ocean" hidden>
 <section id="depths" hidden>
 <div class="row"><h2>The Trench</h2><button id="surface">Close ×</button></div>
-<small>Height shows points per puzzle. Gaps mean no score. Drag sideways to rotate.</small>
+<small>Tap a dot for an actual score. Curves blend neighboring scores and dip where submissions are missing. Drag to rotate.</small>
 <canvas id="terrain" aria-label="3D score history"></canvas>
 <div class="row"><select id="focusFish" aria-label="Trench player"></select><input type="range" id="bearing" min="-65" max="65" value="28" aria-label="Rotation"><input type="range" id="zoom" min="65" max="180" value="100" aria-label="Zoom"></div>
 <div class="row"><small id="readout"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
@@ -1008,8 +1024,8 @@ if (playIntro()) {
 <section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
 <input type="range" id="clock" aria-label="Race timeline" min="0" step="0.01">
 <div id="pool"></div><small>Distance shows cumulative points against the leading final total. Tap a lane for stats.</small></section>
-<section><div class="row"><div><h2>Krill aquarium</h2><small>Size by total · Depth and color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
-<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a krill for stats. Dim krill near the bottom are inactive or have never played.</small></section>
+<section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
+<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a krill for stats. Status shows today’s activity.</small></section>
 </div>
 <div id="classic">
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
@@ -1347,13 +1363,11 @@ function mountOcean(){
  $('motion').onclick=()=>{frozen=!frozen;animate()};
  $('scale').innerHTML=['0–150','151–250','251–350','351–449','450+'].map((v,i)=>'<span style="color:'+shades[i]+'">■ '+v+'</span>').join('');
  function aquarium(high){
-  const tank=$('tank'), cols=Math.max(1,Math.floor(tank.clientWidth/100));
+  const tank=$('tank');
   const weekly=players.map(p=>sum(p.games.filter(g=>g[0]>=data.monday).map(g=>g[1])));
   const lead=Math.max(0,...weekly);
-  const depth=p=>p.gap>=4||p.mean==null?1:1-Math.min(1,p.mean/500);
-  const list=[...school].sort((a,b)=>depth(a)-depth(b));
-  const rows=Math.ceil(list.length/cols);
-  tank.style.height=rows*126+72+'px';
+  const list=[...school].sort((a,b)=>b.total-a.total||Number(!!b.games.length)-Number(!!a.games.length)||a.label.localeCompare(b.label));
+  tank.style.height=list.length*68+70+'px';
   let art='<svg id="reef" viewBox="0 0 600 74" preserveAspectRatio="none" shape-rendering="crispEdges">';
   for(let i=0;i<60;i++){
    const y=46+Math.round(10*Math.sin(i*.42));
@@ -1365,20 +1379,26 @@ function mountOcean(){
   for(let i=0;i<45;i++)art+='<i class="foam" style="left:'+i*37%100+'%;width:'+(3+i%7)+'px;aspect-ratio:1;animation-delay:-'+(i*3.31%14)+'s"></i>';
   tank.innerHTML=art;
   list.forEach((p,i)=>{
-   const b=document.createElement('button'),row=Math.floor(i/cols),n=Math.min(cols,list.length-row*cols);
+   const b=document.createElement('button'),level=document.createElement('div');
+   const rank=p.games.length?1+list.filter(q=>q.total>p.total).length:0;
+   level.className='level';
+   level.style.setProperty('--medal',['#ffda72','#e5ebff','#ffb381'][rank-1]||'#99bfd4');
    const status=!p.last?'No scores':p.gap>=4?'Inactive':p.gap?'Pending':'Submitted';
    const crown=lead>0&&weekly[p.id]===lead;
-   const size=32+22*Math.sqrt(p.total/high);
+   const size=26+17*Math.sqrt(p.total/high);
    b.className='fish';b.dataset.id=p.id;
-   b.style.cssText='left:'+(i%cols+.5)*100/n+'%;top:'+(64+row*126+depth(p)*23)+'px;width:'+92/n+'%;--period:'+(4+i%4)+'s;--phase:-'+i*1.7+'s';
+   const period=Math.max(7,Math.min(26,(tank.clientWidth-210)/19))*(1+(i*7%11)*.045);
+   b.style.cssText='--period:'+period+'s;--phase:-'+period*((i*.382+.17)%1)+'s';
+   level.innerHTML='<b>'+(rank?'#'+rank:'—')+'</b><span>'+(rank?p.total.toLocaleString()+' pts':'—')+'<small>'+status+'</small></span><div class="channel"></div>';
    b.title=p.label+' · '+status+' · '+fmt(p.mean)+' avg · '+p.total+' pts'+(crown?' · Weekly leader':'');
    b.setAttribute('aria-label',b.title);
    b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 22" width="'+size+'" shape-rendering="crispEdges" style="opacity:'+(p.gap>=4 ? .52 : 1)+'">'+
     (crown?'<path fill="#ffd45b" d="M7 0l3 2 2-2 2 2 3-2v4H7z"/>':'')+
-    '<g transform="'+(i%2?'translate(24 0) scale(-1 1)':'')+'"><path fill="'+tint(p.mean)+'" d="M0 5h7v1H0zm7 1h3v2H7zM2 8h14v1h3v2h2v3h2v4h-3v2h-4v-3h2v-3h-5v2h-2v-2H9v3H7v-3H4v-2H2z"/>'+
+    '<g><path fill="'+tint(p.mean)+'" d="M0 5h7v1H0zm7 1h3v2H7zM2 8h14v1h3v2h2v3h2v4h-3v2h-4v-3h2v-3h-5v2h-2v-2H9v3H7v-3H4v-2H2z"/>'+
     '<path fill="#fff8" d="M3 8h12v1H3zm12 1h3v1h-3z"/><path fill="#031627" d="M5 10h2v2H5zm7-1h1v5h-1zm4 1h1v4h-1zm3 3h2v1h-2z"/><path fill="#05203955" d="M4 13h14v1H4zm14 1h3v2h-3z"/></g></svg>'+
-    '<span>'+p.label+'</span><em>'+(p.games.length?p.total.toLocaleString()+' pts':'—')+' · '+status+'</em>';
-   tank.append(b);
+    '<span>'+p.label+'</span>';
+   level.querySelector('.channel').append(b);
+   tank.append(level);
   });
   if(!list.length)tank.textContent='Waiting for the roster';
   animate();
@@ -1441,49 +1461,85 @@ function mountOcean(){
   const ids=history.slice(offset,offset+14);
   $('older').disabled=!offset;$('newer').disabled=offset+14>=history.length;
   plotPoints=[];
-  $('readout').textContent=ids.length?'#'+ids[0]+' – #'+ids.at(-1)+' · Tap a peak for its score':'No scores yet';
+  $('readout').textContent=ids.length?'#'+ids[0]+' – #'+ids.at(-1)+' · Tap a score dot':'No scores yet';
   if(!ids.length)return;
   const angle=$('bearing').value*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
-  const scale=Math.min(w*.72,h*1.17)*$('zoom').value/100;
+  const scale=Math.min(w*.81,h*1.00)*$('zoom').value/100;
   const peak=Math.max(500,...school.map(p=>Math.max(0,...p.games.map(g=>g[1]))));
   const project=(x,z,y)=>{
    const depth=x*s+z*c, k=scale/(1.15-depth*.24);
-   return [w/2+(x*c-z*s)*k,h*.63+(.43*depth-y*.45)*k,depth];
+   return [w/2+(x*c-z*s)*k,h*.63+(.54*depth-y*.47)*k,depth];
   };
-  const poly=(pts,fill,stroke)=>{
+  // Smoothly blend adjacent samples. Only actual submissions get tappable markers.
+  const nx=ids.length,nz=school.length,rows=school.map(p=>{
+   const byId=new Map(p.games.map(g=>[g[2],g[1]]));
+   return ids.map(id=>byId.get(id));
+  });
+  const at=(i,j,v)=>project((i+.5)/nx-.5,((j+.5)/nz-.5)*.83,v/peak);
+  const smooth=t=>t*t*(3-2*t);
+  const lookup=(i,j)=>rows[j]?.[i]??0;
+  function sample(x,z){
+   const i=Math.floor(x),j=Math.floor(z),u=smooth(x-i),v=smooth(z-j);
+   const across=k=>lookup(i,k)*(1-u)+lookup(i+1,k)*u;
+   return across(j)*(1-v)+across(j+1)*v;
+  }
+  const trace=pts=>{
    ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y);
-   ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.stroke();
   };
-  const cells=[],nx=ids.length,nz=school.length;
+  const edge=nx-1,front=nz-1;
+  const floor=[at(-.5,-.5,0),at(edge+.5,-.5,0),at(edge+.5,front+.5,0),at(-.5,front+.5,0)];
+  trace(floor);ctx.closePath();ctx.fillStyle='#071d33';ctx.fill();
+  ctx.strokeStyle='#25617a';ctx.stroke();
+  for(let i=0;i<nx;i++){
+   trace([at(i,-.5,0),at(i,front+.5,0)]);ctx.strokeStyle='#32779280';ctx.stroke();
+  }
+  // Draw back-to-front contours. A missing sample tapers to the seabed.
+  const steps=Math.max(4,Math.ceil(92/nz)),across=Math.max(10,Math.ceil(90/nx));
+  const halfX=Math.floor(across/2),halfZ=Math.floor(steps/2);
+  let previousSide;
+  for(let k=-halfZ;k<=front*steps+halfZ;k++){
+   const z=k/steps,pts=[];
+   const row=Math.round(z),chosen=focus.value===''||school[row]?.id===+focus.value;
+   for(let t=-halfX;t<=edge*across+halfX;t++){
+    const x=t/across,val=sample(x,z);
+    pts.push(at(x,z,val));
+   }
+   const top=at(edge/2,z,peak)[1],bottom=at(edge/2,z,0)[1];
+   const sea=ctx.createLinearGradient(0,top,0,bottom);
+   sea.addColorStop(0,'#ffc875');sea.addColorStop(.23,'#ba8aff');sea.addColorStop(.44,'#2bbeca');
+   sea.addColorStop(.76,'#10638d');sea.addColorStop(1,'#082039');
+   const side=s>=0?pts.at(-1):pts[0],foot=at(s>=0?edge+halfX/across:-halfX/across,z,0);
+   if(previousSide){
+    trace([...previousSide,foot,side]);
+    ctx.closePath();ctx.fillStyle='#0b304a';ctx.fill();
+    ctx.strokeStyle='#124563';ctx.lineWidth=1;ctx.stroke();
+   }
+   previousSide=[side,foot];
+   trace(pts);
+   ctx.globalAlpha=chosen ? .94 : .21;
+   ctx.lineTo(...at(edge+halfX/across,z,0).slice(0,2));
+   ctx.lineTo(...at(-halfX/across,z,0).slice(0,2));
+   ctx.closePath();ctx.fillStyle=sea;ctx.fill();
+   trace(pts);
+   ctx.lineWidth=k%steps===0?1.25:.6;
+   ctx.strokeStyle=k%steps===0?'#acfffedd':'#78dcff59';
+   ctx.stroke();
+  }
+  ctx.globalAlpha=1;
   school.forEach((p,j)=>{
-   const map=new Map(p.games.map(g=>[g[2],g[1]]));
-   ids.forEach((id,i)=>{
-    const x=(i+.5)/nx-.5,z=((j+.5)/nz-.5)*.83,v=map.get(id);
-    const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>[x+a*.42/nx,z+b*.34/nz]);
-    const base=corners.map(pt=>project(...pt,0));
-    poly(base,'#0c3046','#23516a');
+   if(focus.value!==''&&p.id!==+focus.value)return;
+   rows[j].forEach((v,i)=>{
     if(v==null)return;
-    const y=Math.max(.008,v/peak);
-    cells.push({base,cap:corners.map(pt=>project(...pt,y)),top:project(x,z,y),p,v,id});
+    const top=at(i,j,v);
+    plotPoints.push({top,p,v,id:ids[i]});
+    ctx.beginPath();ctx.arc(top[0],top[1],focus.value===''?Math.min(3,w/150):4,0,Math.PI*2);
+    ctx.fillStyle=tint(v);ctx.fill();ctx.strokeStyle='#031527';ctx.lineWidth=1;ctx.stroke();
    });
   });
-  cells.sort((a,b)=>a.top[2]-b.top[2]);
-  for(const {base,cap,top,p,v,id} of cells){
-   const color=tint(v),active=focus.value===''||p.id===+focus.value;
-   ctx.globalAlpha=active?1:.13;
-   for(let i=0;i<4;i++){
-    const j=(i+1)%4;
-    if((base[i][2]+base[j][2])/2<top[2])continue;
-    const face=[base[i],base[j],cap[j],cap[i]];
-    poly(face,color,'#04142b66');poly(face,i%2?'#06173399':'#06173355','#081a3355');
-   }
-   poly(cap,color,'#ffffff66');
-   if(active)plotPoints.push({top,p,v,id});
-  }
-  ctx.globalAlpha=1;ctx.fillStyle='#d6faff';ctx.font='12px monospace';
-  for(const i of new Set([0,nx-1])){
-   const [x,y]=project((i+.5)/nx-.5,.45,0);
-   ctx.fillText('#'+ids[i],Math.max(4,Math.min(w-48,x-14)),Math.min(h-8,y+14));
+  ctx.fillStyle='#d6faff';ctx.font='12px monospace';
+  for(const i of new Set([0,edge])){
+   const [x,y]=at(i,front+.5,0);
+   ctx.fillText('#'+ids[i],Math.max(4,Math.min(w-48,x-14)),Math.min(h-8,y+18));
   }
  }
  let drag;
