@@ -26,6 +26,39 @@ const PUZZLE_ANCHOR = Date.parse("2026-12-12");
 const ANCHOR_NUMBER = 150;
 const DAY_MS = 86_400_000;
 
+// MSOE calendar. Each row lists the first puzzle day of fall, spring and summer.
+// Winter break belongs to fall. The day after spring semester ends starts summer.
+const MSOE_TERMS = [
+  ["2026-08-31","2027-01-19","2027-05-16"],
+  ["2027-08-30","2028-01-18","2028-05-14"],
+  ["2028-08-28","2029-01-16","2029-05-13"],
+];
+function seasonCalendar(day) {
+  const starts=[];
+  const iso=(ms)=>new Date(ms).toISOString().slice(0,10);
+  const monday=(year,month,day)=>{
+    const ms=Date.UTC(year,month,day);
+    return ms+((8-new Date(ms).getUTCDay())%7)*DAY_MS;
+  };
+  for(let y=2026;y<=Math.max(2029,Number(day.slice(0,4))+1);y++){
+    const known=MSOE_TERMS[y-2026];
+    // Beyond published dates, project from Labor Day, MLK Day and 16 teaching weeks.
+    const spring=monday(y+1,0,15)+DAY_MS;
+    const dates=known||[iso(monday(y,8,1)-7*DAY_MS),iso(spring),iso(spring+117*DAY_MS)];
+    dates.forEach((start,i)=>starts.push({start,name:["Fall","Spring","Summer"][i]+" "+start.slice(0,4),estimated:!known}));
+  }
+  return starts.slice(0,-1).map(({start,name,estimated},i)=>{
+    const next=starts[i+1];
+    return {start,name,end:iso(Date.parse(next.start)-DAY_MS),projected:estimated||next.estimated,
+      length:(Date.parse(next.start)-Date.parse(start))/DAY_MS};
+  });
+}
+function seasonCaption(day) {
+  const term=seasonCalendar(day).find(t=>day>=t.start&&day<=t.end);
+  if(!term)return "";
+  return term.name+" · Day "+(1+(Date.parse(day)-Date.parse(term.start))/DAY_MS)+"/"+term.length+(term.projected?" (projected)":"");
+}
+
 function puzzleNumber(day) {
   return ANCHOR_NUMBER + (Date.parse(day) - PUZZLE_ANCHOR) / DAY_MS;
 }
@@ -254,7 +287,7 @@ function chartHtml(title, day, label, content, badge = "", finale = false) {
     .standings-labels span:nth-child(2){text-align:left}
   </style>
   <main${finale ? ' class="finale"' : ""}><header class="masthead"><div><h1>KRILLION</h1><p class="subtitle">${title}</p></div>
-  <div class="date-block"><time datetime="${day}">${label.toUpperCase()}</time>${badge}</div></header>${content}</main></html>`;
+  <div class="date-block"><time datetime="${day}">${label.toUpperCase()}</time><div style="font:bold 17px monospace;color:#ffce67;margin-top:8px">${seasonCaption(day)}</div>${badge}</div></header>${content}</main></html>`;
 }
 
 export class RecapImage extends DurableObject {
@@ -1025,7 +1058,7 @@ body:has(dialog[open]){overflow:hidden}
 #leagueNav button{padding:11px 0;min-height:43px}
 #leaguePanel .row{flex-wrap:wrap}
 #leaguePanel select{max-width:100%}
-#leaguePanel article small,.healthLine small,.draftRow small,.draftTotals small{display:block}
+#leaguePanel article small,.healthLine small{display:block}
 .prizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .prizes article{border-top:2px solid #318883;overflow-wrap:anywhere}
 .prizes article:first-child{border-color:#e4b161}
@@ -1040,17 +1073,14 @@ body:has(dialog[open]){overflow:hidden}
 #profile .evolution{background:radial-gradient(ellipse at top right,#186060,transparent 80%),#0b2335;padding:14px;border-radius:10px;margin-top:16px}
 #profile .evolution h3{margin:6px 0;color:#ffcf7b}
 .stageBar{display:flex;gap:4px;margin:10px 0}.stageBar span{flex:1;background:#203f50;height:6px;border-radius:2px}.stageBar .lit{background:#53ebd3}
-.formStats,.draftTotals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0;font:12px monospace}
-.formStats div,.draftTotals div{background:#102b3f;border-radius:8px;padding:12px;overflow-wrap:anywhere}
-.formStats b,.draftTotals strong{display:block;font-size:22px;color:#57ebd7;margin-top:5px}
-.draftTotals div+div strong{color:#ff97b1}
-.difficulty,.draftRow,.healthLine{display:flex;align-items:center;gap:10px;border-bottom:1px solid #20384a;padding:10px 0}
+.formStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0;font:12px monospace}
+.formStats div{background:#102b3f;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.formStats b{display:block;font-size:22px;color:#57ebd7;margin-top:5px}
+.difficulty,.healthLine{display:flex;align-items:center;gap:10px;border-bottom:1px solid #20384a;padding:10px 0}
 .difficulty div{flex:1;background:#142d44;border-radius:5px}
 .difficulty i{display:block;height:9px;background:linear-gradient(90deg,#2db4cf,#62ead7);border-radius:5px}
 .difficulty strong{font:15px monospace;min-width:48px;text-align:right}
-.draftRow span,.healthLine span{flex:1;min-width:0;overflow-wrap:anywhere}
-.draftRow [aria-pressed=true]{background:#53e4d3;color:#061427}
-.draftRow [data-side="1"][aria-pressed=true]{background:#ff98ad}
+.healthLine span{flex:1;min-width:0;overflow-wrap:anywhere}
 .healthLine b{font:600 13px monospace}
 #profile summary{cursor:pointer}
 #profile .formStats+details small{display:block;padding:8px 0}
@@ -1062,7 +1092,7 @@ body:has(dialog[open]){overflow:hidden}
  #leaguePanel{margin-top:8px}#leaguePanel .standing{min-height:60px}
  #leaguePanel select,.trenchTools select,#opponent,#pick,#sort{font-size:16px;max-width:100%}
  .prizes{gap:7px}.prizes article{padding:10px}.prizes article strong{font-size:18px}
- .prizes button,.draftRow button,.syncControls button,.modes button,#replay,#motion,#grow{min-height:40px}
+ .prizes button,.syncControls button,.modes button,#replay,#motion,#grow{min-height:40px}
  .healthLine b{font-size:12px}
  #profileBody{padding:12px}#profile .metrics div{min-width:0;padding:8px 6px;overflow-wrap:anywhere}
  #profile .metrics small{font-size:10px}#profile .metrics b{font-size:17px}
@@ -1172,8 +1202,14 @@ if (playIntro()) {
 <div id="profileBody"></div>
 </dialog><script>
 let data=${JSON.stringify(data).replace(/</g,"\\u003c")};
+const calendar=${JSON.stringify(seasonCalendar(data.today))};
 const $=id=>document.getElementById(id), tabs=[...document.querySelectorAll('nav button')];
 const colors=['#a9c3d4','#f28bc5','#3ce1cd','#ff847b','#b9a2fb','#ffc375','#617689'];
+const termOn=d=>calendar.find(t=>t.start<=d&&d<=t.end);
+function seasonProgress(d){
+ const term=termOn(d);
+ return term?term.name+' · Day '+(1+days(d,term.start))+'/'+term.length+(term.projected?' (projected)':''):'';
+}
 const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:null,fmt=x=>x==null?'—':String(Math.round(x*10)/10);
 const date=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
@@ -1227,7 +1263,7 @@ function loadDashboard() {
  today=data.today;
  players=data.players;
  $('sync').textContent=data.sync?'Last sync · '+new Date(data.sync).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Last sync unavailable';
- $('date').textContent=new Date(today).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'});
+ $('date').textContent=new Date(today).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'})+' · '+seasonProgress(today);
  $('pick').textContent='';
  players.forEach((player,index)=>{
   player.id=index;
@@ -1283,7 +1319,7 @@ const badges=[
 const shiftDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
 const weekOf=d=>shiftDay(d,-((new Date(d).getUTCDay()+6)%7));
 function buildLeague(players,today){
- const rounds=new Map(),months=new Map(),weeks=new Map();
+ const rounds=new Map(),seasons=new Map(),weeks=new Map();
  const add=(periods,key,id,score)=>{
   if(!periods.has(key))periods.set(key,new Map());
   const board=periods.get(key);
@@ -1298,7 +1334,8 @@ function buildLeague(players,today){
   for(const [day,score,id,,clownPoints=0] of p.games){
    if(!rounds.has(id))rounds.set(id,{id,day,field:[]});
    rounds.get(id).field.push({q,score,clownPoints});
-   add(months,day.slice(0,7),p.id,score);
+   const term=termOn(day);
+   if(term)add(seasons,term.start,p.id,score);
    add(weeks,weekOf(day),p.id,score);
   }
   return q;
@@ -1357,7 +1394,7 @@ function buildLeague(players,today){
   if(q.eligible)q.power=100*q.form/q.eligible;
   q.rival=[...q.opponents.values()].filter(o=>o.n>=3).sort((a,b)=>a.gap/a.n-b.gap/b.n||b.n-a.n||a.id-b.id)[0];
  }
- return {people,games,months,weeks};
+ return {people,games,seasons,weeks};
 }
 // Seeded resampling keeps the forecast stable between refreshes with identical data.
 function weeklyOdds(league,today,monday){
@@ -1467,31 +1504,14 @@ function podium(people,board){
 function difficulty(stats){
  return stats?.count?stats.totals.map((v,i)=>({num:i+1,mean:v/stats.count})).sort((a,b)=>a.mean-b.mean||a.num-b.num):[];
 }
-let awardWeek='',labPuzzle='',draft=new Map(),draftPeriod='week';
-function draftStats(people,start,picks){
- const teams=[[],[]];
- for(const [id,side] of picks){
-  const q=people[id];
-  if(!q)continue;
-  teams[side].push({q,total:sum(q.games.filter(g=>g[0]>=start).map(g=>g[1]))});
- }
- return teams;
-}
+let awardWeek='',labPuzzle='';
 function labContent(){
  const keys=Object.keys(data.questionStats||{}).sort((a,b)=>+b-+a);
  if(!keys.includes(labPuzzle))labPuzzle=keys[0];
  const stats=data.questionStats?.[labPuzzle];
  const chart=stats?'<div class="row"><select id="labPuzzle" aria-label="Question puzzle">'+keys.map(k=>'<option '+(labPuzzle===k?'selected':'')+' value="'+k+'">#'+k+'</option>').join('')+'</select><small>'+stats.count+' verified rows</small></div>'+
   difficulty(stats).map(({num,mean})=>'<div class="difficulty"><b>Q'+num+'</b><div><i style="width:'+mean+'%"></i></div><strong>'+fmt(mean)+'</strong></div>').join(''):'<small>Waiting for a verified seven-emoji result. Older scores may have totals only.</small>';
- const start=draftPeriod==='week'?data.monday:'';
- const teams=draftStats(league.people,start,draft);
- const totals=teams.map(team=>sum(team.map(e=>e.total)));
- const active=league.people.filter(q=>q.games.length).sort((a,b)=>a.label.localeCompare(b.label));
- const tally=teams.map((team,i)=>'<div><b>'+['Reef','Abyss'][i]+' · '+team.length+'</b><strong>'+totals[i].toLocaleString()+'</strong><small>'+team.map(t=>t.q.label).join(' · ')+'</small></div>').join('');
- const choices=active.map(q=>'<div class="draftRow"><span>'+q.label+'<small>'+sum(q.games.filter(g=>g[0]>=start).map(g=>g[1]))+' pts</small></span>'+['Reef','Abyss'].map((t,i)=>'<button data-pick="'+q.id+'" data-side="'+i+'" aria-label="'+q.label+' on '+t+'" aria-pressed="'+(draft.get(q.id)===i)+'">'+t+'</button>').join('')+'</div>').join('');
- return chart+'<h3>Fantasy draft</h3><p><small>Pick either team beside a swimmer. Tap again to release. These picks stay in this tab until refresh.</small></p>'+
-  '<div class="row"><select id="draftPeriod" aria-label="Draft scores"><option value="week">This week</option><option value="all" '+(draftPeriod==='all'?'selected':'')+'>All time</option></select><button id="clearDraft">Reset teams</button></div>'+
-  '<div class="draftTotals" aria-live="polite">'+tally+'</div>'+choices;
+ return chart;
 }
 function healthMarkup(){
  const count=sum(players.map(p=>p.games.length));
@@ -1558,7 +1578,7 @@ function paintCard(c,q){
  const x0=360-Math.floor(unit*sprite[0].length/2),y0=295-Math.floor(unit*sprite.length/2);
  sprite.forEach((line,y)=>[...line].forEach((v,x)=>{if(v!=='.')box(x0+unit*x,y0+unit*y,unit,unit,[ink,grade,'#fff1db'][+v])}));
  type('KRILLION',42,76,40,grade);type('MSOE  /  SWIM & DIVE',675,71,21,aqua,'right');
- type('CAREER  •  '+today,54,469,21,aqua);type(stage.name.toUpperCase(),662,469,21,grade,'right');
+ type(seasonProgress(today),54,469,21,aqua,'left',420);type(stage.name.toUpperCase(),662,469,21,grade,'right');
  type(q.label,45,575,70,'#fff','left',460);
  type(q.duels?Math.round(q.elo):'—',666,566,50,grade,'right');type('ELO',666,597,20,grade,'right');
  const values=[['POINTS',q.total.toLocaleString()],['AVERAGE',fmt(q.mean)],['BEST',q.best],['PLAYS',q.games.length],['WINS',q.wins],['BADGES',q.awards.size]];
@@ -1586,7 +1606,6 @@ function leagueProfile(q,more){
 let league,leaguePage='Dashboard',sourceSnapshot,rankBy='power',season='',returnTo;
 function leagueView(){
  if(sourceSnapshot!==data){
-  if(sourceSnapshot)draft.clear();
   league=buildLeague(players,today);sourceSnapshot=data;
  }
  const home=leaguePage==='Dashboard',panel=$('leaguePanel');
@@ -1594,7 +1613,7 @@ function leagueView(){
  if(!document.createElement)return;
  for(const button of $('leagueNav').querySelectorAll('button'))button.setAttribute('aria-pressed',button.textContent===leaguePage);
  if(home)return;
- const {people,games,months}=league;
+ const {people,games,seasons}=league;
  const active=people.filter(q=>q.games.length);
  const row=(q,place,caption,value,extra='',bar=null)=>'<button class="standing" data-profile="'+q.id+'" aria-haspopup="dialog"><span class="number">'+(place?'#'+place:'↗')+'</span><span><b>'+q.label+'</b><small>'+caption+'</small>'+(bar==null?'':'<i style="width:'+Math.min(100,bar)+'%"></i>')+'</span><span><strong>'+value+'</strong><small>'+extra+'</small></span></button>';
  const rankedRows=(pool,key,render)=>{
@@ -1649,14 +1668,16 @@ function leagueView(){
   body=odds.map(o=>row(o.q,0,o.score.toLocaleString()+' pts this week',pct(o.wins/30)+'%',o.samples.length+' samples',o.wins/30)).join('');
   if(body)body+='<details><summary>How it works</summary><p>Only swimmers with a score in the past 28 days enter the simulation. Each unplayed day draws a participation chance from completed days since debut, adding one play and one miss to temper small samples. When a swimmer plays, the model draws one of their recent scores. It assumes independent results and cannot anticipate new players or late corrections.</p></details>';
  }else if(leaguePage==='Seasons'){
-  const keys=[...months.keys()].sort().reverse();
-  if(!keys.includes(season))season=keys[0];
-  const monthLabel=m=>new Date(m+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
-  if(season){
-   tools='<select id="seasonPick" aria-label="Season">'+keys.map(m=>'<option value="'+m+'" '+(m===season?'selected':'')+'>'+monthLabel(m)+'</option>').join('')+'</select>';
-   const board=months.get(season),live=today.startsWith(season);
-   info=(live?'In progress':'Completed')+' · Calendar month by puzzle date · Scores tracked since December 11, 2026.';
-   body=podium(people,board)+rankedRows(active.filter(q=>board.has(q.id)),q=>board.get(q.id),(q,r)=>row(q,r,q.games.filter(g=>g[0].startsWith(season)).length+' plays',board.get(q.id).toLocaleString(),r===1?(live?'Leading':'Champion'):'pts'));
+  const current=termOn(today);
+  const terms=calendar.filter(t=>seasons.has(t.start)||t===current).reverse();
+  if(!terms.some(t=>t.start===season))season=terms[0]?.start;
+  const term=terms.find(t=>t.start===season);
+  if(term){
+   tools='<select id="seasonPick" aria-label="Season">'+terms.map(t=>'<option value="'+t.start+'" '+(t===term?'selected':'')+'>'+t.name+'</option>').join('')+'</select>';
+   const board=seasons.get(season)||new Map(),live=term===current;
+   info=seasonProgress(live?today:term.end)+' · '+term.start+' – '+term.end+
+    (term.name==='Fall 2026'?' · Scores tracked since December 11, 2026.':'');
+   body=podium(people,board)+rankedRows(active.filter(q=>board.has(q.id)),q=>board.get(q.id),(q,r)=>row(q,r,q.games.filter(g=>g[0]>=term.start&&g[0]<=term.end).length+' plays',board.get(q.id).toLocaleString(),r===1?(live?'Leading':'Champion'):'pts'));
   }
  }
  panel.innerHTML='<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
@@ -1671,7 +1692,6 @@ $('leaguePanel').onchange=e=>{
  if(id==='seasonPick')season=value;
  else if(id==='awardWeek')awardWeek=value;
  else if(id==='labPuzzle')labPuzzle=value;
- else if(id==='draftPeriod')draftPeriod=value;
  else return;
  leagueView();
 };
@@ -1679,14 +1699,6 @@ $('leaguePanel').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.id==='reloadHealth'){loadHealth();return}
  if(b.id==='scoreExport'){exportScores();return}
- if(b.id==='clearDraft'){draft.clear();leagueView();return}
- if(b.dataset.pick!=null){
-  const id=+b.dataset.pick,side=+b.dataset.side;
-  if(draft.get(id)===side)draft.delete(id);else draft.set(id,side);
-  leagueView();
-  $('leaguePanel').querySelector('[data-pick="'+id+'"][data-side="'+side+'"]').focus({preventScroll:true});
-  return;
- }
  if(b.dataset.rank){rankBy=b.dataset.rank;leagueView();return}
  if(b.dataset.profile!=null){returnTo=b;openPlayer(+b.dataset.profile)}
 };

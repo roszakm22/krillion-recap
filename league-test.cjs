@@ -1,8 +1,21 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const src=fs.readFileSync('worker.mjs','utf8');
+const {calendar,caption}=vm.runInNewContext(src.slice(src.indexOf('const DAY_MS'),src.indexOf('function puzzleNumber'))+
+ ';({calendar:seasonCalendar("2029-06-01"),caption:seasonCaption})');
+assert.equal(caption('2026-12-17'),'Fall 2026 · Day 109/141');
+assert.equal(caption('2027-01-18'),'Fall 2026 · Day 141/141');
+assert.equal(caption('2027-01-19'),'Spring 2027 · Day 1/117');
+assert.equal(caption('2027-05-15'),'Spring 2027 · Day 117/117');
+assert.equal(caption('2027-05-16'),'Summer 2027 · Day 1/106');
+assert(caption('2028-02-29').includes('Spring 2028'));
+assert(caption('2029-05-13').includes('projected'));
+for(const term of calendar.slice(0,9)){
+ assert(caption(term.start).includes('Day 1/'));
+ assert(caption(term.end).includes('Day '+term.length+'/'+term.length));
+}
 const part=src.slice(src.indexOf('// League calculations'),src.indexOf('function paintCard'));
-const util=src.slice(src.indexOf('const sum=a=>'),src.indexOf('let today=data.today'));
-const {buildLeague,weeklyOdds,shiftDay}=vm.runInNewContext(util+part+';({buildLeague,weeklyOdds,shiftDay})');
+const util=src.slice(src.indexOf('const termOn=d=>'),src.indexOf('let today=data.today'));
+const {buildLeague,weeklyOdds,shiftDay}=vm.runInNewContext(util+part+';({buildLeague,weeklyOdds,shiftDay})',{calendar});
 const day='2026-12-14';
 const make=(id,points)=>({id,label:['Murphy','Anna','Evan'][id],games:points.flatMap((n,i)=>n==null?[]:[[shiftDay(day,i),n,152+i,0,30]])});
 const roster=[make(0,[450,300,350,null,null,null,700]),make(1,[295,295,340,310,280,220,290]),make(2,[160,180,160])];
@@ -15,7 +28,7 @@ assert.equal(a.margin,410);
 for(const i of [0,1,3,6,8])assert(a.awards.has(i));
 assert(c.awards.has(2));assert(b.awards.has(9));assert(b.awards.has(5));
 assert.equal(b.titles,1);
-assert.equal(l.months.get('2026-12').get(0),1800);
+assert.equal(l.seasons.get('2026-08-31').get(0),1800);
 const tie=buildLeague([make(0,[200]),make(1,[200]),make(2,[])],day);
 assert.equal(tie.people[0].elo,1500);assert.equal(tie.people[0].power,50);
 assert.equal(tie.people[2].power,null);
@@ -31,8 +44,8 @@ console.log('League tests passed');
 // Exercise the navigation and generated markup without touching Teams.
 const nodes={},$=id=>nodes[id]??={querySelectorAll:()=>[]};
 const data={today:'2026-12-21',monday:'2026-12-21',players:roster};
-const context={data,$,document:{createElement(){}}};
-vm.runInNewContext(src.slice(src.indexOf('const sum=a=>'),src.indexOf('let range=2'))+
+const context={calendar,data,$,document:{createElement(){}}};
+vm.runInNewContext(src.slice(src.indexOf('const termOn=d=>'),src.indexOf('let range=2'))+
  src.slice(src.indexOf('// League calculations'),src.indexOf('function draw(){'))+
  src.slice(src.indexOf('function streaks'),src.indexOf('function detail(p)')),context);
 for(const name of ['Rankings','Players','Records','Odds','Seasons','Awards','Lab','System','Dashboard']){
@@ -52,9 +65,15 @@ assert.equal(evaluate('stageFor({awards:new Map([[1,1],[3,1]])}).index'),1);
 assert.equal(evaluate('formStats(league.people[0]).clutch'),null);
 assert.equal(evaluate('formStats(league.people[0]).drop'),null);
 assert.equal(evaluate('difficulty({count:2,totals:[60,80,0,20,40,100,160]})[0].num'),3);
-assert.equal(evaluate('draftStats(league.people,"2026-12-14",new Map([[0,0],[1,1]]))[0][0].total'),1800);
-assert.equal(evaluate('draftStats(league.people,"2026-12-21",new Map([[0,0]]))[0][0].total'),0);
 assert(!evaluate('JSON.stringify(publicArchive())').includes('"id":'));
 assert(evaluate('healthRows([{source:"Nightly sync",occurred:1,summary:"Puzzle #150 · 2 players saved."}])').includes("Synced"));
 assert(evaluate('healthRows([{source:"Reminders",occurred:1,summary:"No DMs sent."}])').includes("No DMs"));
 console.log('Awards, Lab, System and evolution passed');
+
+const split=buildLeague([{id:0,label:'A',games:[
+ ['2026-12-20',50,158],['2027-01-18',100,187],['2027-01-19',200,188],
+ ['2027-05-16',300,305],['2027-08-30',400,411]
+]}],'2027-08-30');
+assert.deepEqual([...split.seasons.values()].map(board=>board.get(0)),[150,200,300,400]);
+assert(!/draftStats|Fantasy draft|draftRow/.test(src));
+console.log('Academic calendar passed');
