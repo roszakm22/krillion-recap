@@ -280,18 +280,23 @@ export class RecapImage extends DurableObject {
     if (!sql.exec("PRAGMA table_info(scores)").toArray().some(column => column.name === "tiers")) {
       sql.exec("ALTER TABLE scores ADD COLUMN tiers TEXT");
     }
+    if (!sql.exec("PRAGMA table_info(scores)").toArray().some(column => column.name === "answers")) {
+      sql.exec("ALTER TABLE scores ADD COLUMN answers TEXT");
+    }
     this.ctx.storage.transactionSync(() => {
       for (const { puzzle, players } of puzzles) {
         for (const player of players) {
           const tiers = JSON.stringify(Object.fromEntries(scoreTiers(player.score, player.breakdown)));
-          sql.exec(`INSERT INTO scores (player_id, puzzle, day, name, score, created, message_id, tiers)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          sql.exec(`INSERT INTO scores (player_id, puzzle, day, name, score, created, message_id, tiers, answers)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(player_id, puzzle) DO UPDATE SET
               day=excluded.day, name=excluded.name, score=excluded.score,
-              created=excluded.created, message_id=excluded.message_id, tiers=excluded.tiers
+              created=excluded.created, message_id=excluded.message_id, tiers=excluded.tiers,
+              answers=CASE WHEN scores.message_id=excluded.message_id AND scores.score=excluded.score
+                THEN COALESCE(excluded.answers,scores.answers) ELSE excluded.answers END
             WHERE excluded.created > scores.created OR
               (excluded.created = scores.created AND excluded.message_id >= scores.message_id)`,
-          player.playerId, puzzle, puzzleDay(puzzle), player.name, player.score, player.created, player.messageId, tiers);
+          player.playerId, puzzle, puzzleDay(puzzle), player.name, player.score, player.created, player.messageId, tiers, player.breakdown?.length === 7 ? JSON.stringify(player.breakdown) : null);
         }
       }
     });
@@ -498,14 +503,23 @@ export class RecapImage extends DurableObject {
     const sql = this.ctx.storage.sql;
     const meta = await this.ctx.storage.get("dashboardSync");
     const today = CENTRAL.format(new Date());
-    const rows = sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='scores'").toArray().length
-      ? sql.exec("SELECT player_id,name,puzzle,score,tiers FROM scores WHERE puzzle BETWEEN ? AND ? ORDER BY puzzle,created", puzzleNumber(HISTORY_START), puzzleNumber(today)).toArray() : [];
+    const columns = sql.exec("PRAGMA table_info(scores)").toArray();
+    const ordered = columns.some(c=>c.name==="answers") ? "answers" : "NULL AS answers";
+    const questionStats = {};
+    const rows = columns.length
+      ? sql.exec("SELECT player_id,name,puzzle,score,tiers,"+ordered+" FROM scores WHERE puzzle BETWEEN ? AND ? ORDER BY puzzle,created", puzzleNumber(HISTORY_START), puzzleNumber(today)).toArray() : [];
     const players = new Map();
     for (const row of rows) {
       const p = players.get(row.player_id) || { games: [] };
       p.label = firstName(row.name);
       const tiers = JSON.parse(row.tiers || "{}");
       p.games.push([puzzleDay(row.puzzle),row.score,row.puzzle,...[10,15,30,60,85,100].map(k=>Number(tiers?.[k])||0)]);
+      if (row.answers) {
+        const answers=JSON.parse(row.answers);
+        const stats=questionStats[row.puzzle]??={count:0,totals:Array(7).fill(0)};
+        stats.count++;
+        answers.forEach((v,i)=>stats.totals[i]+=v);
+      }
       players.set(row.player_id,p);
     }
     const unseen = [...(meta?.roster || [])];
@@ -520,7 +534,7 @@ export class RecapImage extends DurableObject {
       labels.set(p.label,n);
       if(n>1) p.label += " "+n;
     }
-    return { today, monday:mondayOf(today), sync:meta?.time||null, size:meta?.roster?.length||15, players:cards };
+    return { today, questionStats, monday:mondayOf(today), sync:meta?.time||null, size:meta?.roster?.length||15, players:cards };
   }
 
   async alarm() {
@@ -801,7 +815,16 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 
 .modes{margin:18px 0}.modes [aria-pressed=true],#explore[aria-expanded=true]{color:#041b2b;background:#50e3d7}
 #ocean .row{flex-wrap:wrap}#ocean input{accent-color:#47e8dc;max-width:100%}
-#terrain{width:100%;height:clamp(330px,48vw,510px);touch-action:pan-y;cursor:grab;background:radial-gradient(ellipse at 48% 70%,#11364c,#040f20);border-radius:9px;margin:14px 0}
+#terrain{width:100%;height:clamp(330px,48vw,510px);touch-action:none;cursor:grab;background:radial-gradient(ellipse at 48% 70%,#11364c,#040f20);border-radius:9px;margin:14px 0}
+.trenchTools{margin:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
+.trenchTools label,#spectrum{font:12px monospace;color:#abc6d8;min-width:0}
+.trenchTools select,#depths .trenchTools input{display:block;width:100%;min-width:0;margin:6px 0 0;padding:7px 4px}
+#depths .sliders{grid-template-columns:repeat(3,1fr)}
+#depths #timeline{flex:1;width:auto;min-width:50px}
+#spectrum{display:flex;gap:10px;align-items:center}
+#spectrum i{height:5px;flex:1;border-radius:4px;background:linear-gradient(90deg,#092239,#126995,#31ddd0,#a887ff,#ffce67)}
+#depths #readout{flex:1 1 250px}
+@media(max-width:550px){.trenchTools{grid-template-columns:1fr 1fr}.trenchTools select{font-size:12px}}
 #depths .row:last-child{margin-top:14px}
 #clock{width:100%;margin:14px 0}
 #pool{perspective:900px;background:#061629;padding:6px 0;margin-bottom:10px;border-radius:8px;overflow:hidden}
@@ -1016,10 +1039,22 @@ if (playIntro()) {
 <div id="ocean" hidden>
 <section id="depths" hidden>
 <div class="row"><h2>The Trench</h2><button id="surface">Close ×</button></div>
-<small>Tap a dot for an actual score. Curves blend neighboring scores and dip where submissions are missing. Drag to rotate.</small>
-<canvas id="terrain" aria-label="3D score history"></canvas>
-<div class="row"><select id="focusFish" aria-label="Trench player"></select><input type="range" id="bearing" min="-65" max="65" value="28" aria-label="Rotation"><input type="range" id="zoom" min="65" max="180" value="100" aria-label="Zoom"></div>
-<div class="row"><small id="readout"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
+<div class="trenchTools">
+<label>Landscape<select id="land"><option value="dist">Score distribution</option><option value="rare">Rarity</option><option value="players">Players</option><option value="rank">Rankings</option></select></label>
+<label>Smoothing<select id="blurLevel"><option>Raw</option><option>Light</option><option selected>Medium</option><option>Heavy</option></select></label>
+<label>Camera<select id="viewAngle"><option>Free rotation</option><option>Overhead</option><option>Side profile</option></select></label>
+<label id="personTool" hidden>Highlight<select id="focusFish"></select></label>
+</div>
+<small id="axisInfo"></small>
+<canvas id="terrain" aria-label="Score history"></canvas>
+<div id="spectrum"><span id="low"></span><i></i><span id="high"></span></div>
+<div class="trenchTools sliders">
+<label>Rotation<input type="range" id="bearing" min="-72" max="72" value="26"></label>
+<label>Tilt<input type="range" id="tilt" min="10" max="82" value="35"></label>
+<label>Zoom<input type="range" id="zoom" min="65" max="180" value="100"></label>
+</div>
+<div class="row"><button id="grow">▶ Replay</button><input type="range" id="timeline" min="1" value="1" aria-label="Puzzle history"><b class="teal" id="through"></b></div>
+<div class="row"><small id="readout" role="status"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
 </section>
 <section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
 <input type="range" id="clock" aria-label="Race timeline" min="0" step="0.01">
@@ -1452,115 +1487,211 @@ function mountOcean(){
   paint();
  }
 
- const canvas=$('terrain'),focus=$('focusFish');
+ const canvas=$('terrain'),focus=$('focusFish'),timeline=$('timeline');
+ let timer=0,drag=null,paintFrame=0;
+ function halt(){
+  clearInterval(timer);timer=0;$('grow').textContent='▶ Replay';
+ }
+ function landscape(ids,mode){
+  const roster=[...school].sort((a,b)=>a.label.localeCompare(b.label));
+  const n=mode==='rare'?7:mode==='dist'?14:roster.length;
+  const names=Array.from({length:n},(_,j)=>mode==='dist'?(j*50+'–'+(j===13?700:j*50+49)):mode==='rare'?'Q'+(j+1):mode==='players'?roster[j].label:'Place '+(j+1));
+  const index=new Map(ids.map(id=>[id,[]]));
+  for(const p of roster)for(const g of p.games)index.get(g[2])?.push({p,v:g[1]});
+  const raw=ids.map(id=>{
+   const games=index.get(id),stats=data.questionStats?.[id];
+   const row=Array(n).fill(null);
+   if(mode==='dist'){
+    for(let j=0;j<n;j++)row[j]={v:0};
+    for(const g of games)if(g.v>=0&&g.v<=700)row[Math.min(13,Math.floor(g.v/50))].v++;
+   }else if(mode==='rare'){
+    if(stats?.count)stats.totals.forEach((total,j)=>row[j]={v:total/stats.count,count:stats.count});
+   }else if(mode==='rank'){
+    games.sort((a,b)=>b.v-a.v).forEach((g,j)=>row[j]=g);
+   }else{
+    for(const g of games)row[roster.indexOf(g.p)]=g;
+   }
+   return row;
+  });
+  return {raw,n,names};
+ }
+ // Evaluate a separable Gaussian on a fine grid. Missing observations carry no weight.
+ function weights(n,steps,sigma){
+  return Array.from({length:steps+1},(_,i)=>{
+   const pos=(i/steps)*n-.5;
+   if(!sigma)return [[Math.min(n-1,Math.round(pos)),1]];
+   const a=[];
+   for(let j=Math.max(0,Math.floor(pos-3*sigma));j<=Math.min(n-1,Math.ceil(pos+3*sigma));j++)
+    a.push([j,Math.exp(-.5*((pos-j)/sigma)**2)]);
+   return a;
+  });
+ }
+ function surfaceGrid(raw,n,blur,W,H){
+  const wx=weights(raw.length,W,[0,.37,.65,1.12][blur]),wy=weights(n,H,[0,.48,.88,1.6][blur]);
+  const cols=wx.map(list=>Array.from({length:n},(_,j)=>{
+   let v=0,m=0;
+   for(const [i,k] of list)if(raw[i][j]){v+=k*raw[i][j].v;m+=k}
+   return [v,m];
+  }));
+  return wy.map((list,y)=>cols.map((col,x)=>{
+   const ix=Math.min(raw.length-1,Math.floor(x*raw.length/W)),iy=Math.min(n-1,Math.floor(y*n/H));
+   if(!raw[ix][iy])return null;
+   let v=0,m=0;
+   for(const [j,k] of list){v+=k*col[j][0];m+=k*col[j][1]}
+   return m?v/m:null;
+  }));
+ }
+ const palette=[[9,34,57],[18,105,149],[49,221,208],[168,135,255],[255,206,103]];
+ function shade(t){
+  const q=Math.min(3.9999,t*4),i=Math.floor(q);
+  return 'rgb('+palette[i].map((a,k)=>Math.round(a+(palette[i+1][k]-a)*(q-i))).join(',')+')';
+ }
  function terrain(){
-  if(classic||$('depths').hidden)return;
+  if(classic||$('depths').hidden){halt();return}
   const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,2);
   canvas.width=w*r;canvas.height=h*r;
   const ctx=canvas.getContext('2d');ctx.scale(r,r);
-  const ids=history.slice(offset,offset+14);
-  $('older').disabled=!offset;$('newer').disabled=offset+14>=history.length;
+  const end=history.length?+timeline.value:0;
+  offset=Math.max(0,end-14);
+  const ids=history.slice(offset,end),mode=$('land').value,blur=$('blurLevel').selectedIndex,cam=$('viewAngle').selectedIndex;
+  $('older').disabled=!offset;$('newer').disabled=end>=history.length;
+  $('through').textContent=end?'#'+ids.at(-1):'—';
+  $('grow').disabled=timeline.disabled=history.length<2;
+  $('personTool').hidden=mode!=='players';
+  $('bearing').disabled=$('tilt').disabled=cam!==0;
+  const axes={dist:'Score band · Height by player count',rare:'Question 1–7 · Height by mean answer points',players:'Player · Height by score',rank:'Daily finishing position · Height by score'};
+  $('axisInfo').textContent='Puzzle × '+axes[mode]+(cam===0?' · Drag to rotate':'');
+  const {raw,n,names}=landscape(ids,mode),nx=ids.length;
   plotPoints=[];
-  $('readout').textContent=ids.length?'#'+ids[0]+' – #'+ids.at(-1)+' · Tap a score dot':'No scores yet';
-  if(!ids.length)return;
-  const angle=$('bearing').value*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
-  const scale=Math.min(w*.81,h*1.00)*$('zoom').value/100;
-  const peak=Math.max(500,...school.map(p=>Math.max(0,...p.games.map(g=>g[1]))));
-  const project=(x,z,y)=>{
-   const depth=x*s+z*c, k=scale/(1.15-depth*.24);
-   return [w/2+(x*c-z*s)*k,h*.63+(.54*depth-y*.47)*k,depth];
+  const count=raw.filter(row=>row.some(Boolean)).length;
+  $('low').textContent='0';$('high').textContent='';
+  if(!count){
+   $('readout').textContent=mode==='rare'?'Rarity needs a verified seven-emoji row. Older scores may only have totals.':'No scores in this period.';
+   ctx.fillStyle='#9cdadf';ctx.textAlign='center';ctx.font='14px monospace';ctx.fillText('No data in this view',w/2,h/2);
+   return;
+  }
+  $('readout').textContent='#'+ids[0]+' – #'+ids.at(-1)+' · Tap for raw values'+(mode==='rare'?' · '+count+'/'+nx+' puzzles with answer order':'');
+  const W=70,H=Math.max(56,n*3),grid=surfaceGrid(raw,n,blur,W,H);
+  const peak=Math.max(.01,...grid.map(row=>Math.max(...row)));
+  $('high').textContent=fmt(peak)+(mode==='dist'?' players':' pts')+(blur?' · smoothed':'');
+  if(cam===2){$('low').textContent='#'+ids[0];$('high').textContent='#'+ids.at(-1)}
+  const angle=cam===2?-Math.PI/2:cam===1?0:$('bearing').value*Math.PI/180;
+  const elevation=cam===1?Math.PI/2:cam===2?0:$('tilt').value*Math.PI/180;
+  const c=Math.cos(angle),s=Math.sin(angle),sin=Math.sin(elevation),cos=Math.cos(elevation);
+  const depth=cam===2?1:.82,amp=.46;
+  const scale=Math.min((w-54)/(Math.abs(c)+Math.abs(s)*depth),(h-68)/((Math.abs(s)+Math.abs(c)*depth)*sin+amp*cos))*$('zoom').value/100;
+  const project=(i,j,v)=>{
+   const x=i-.5,z=(j-.5)*depth;
+   return [w/2+scale*(x*c-z*s),h/2+scale*((x*s+z*c)*sin+(.5-v/peak)*amp*cos)];
   };
-  // Smoothly blend adjacent samples. Only actual submissions get tappable markers.
-  const nx=ids.length,nz=school.length,rows=school.map(p=>{
-   const byId=new Map(p.games.map(g=>[g[2],g[1]]));
-   return ids.map(id=>byId.get(id));
-  });
-  const at=(i,j,v)=>project((i+.5)/nx-.5,((j+.5)/nz-.5)*.83,v/peak);
-  const smooth=t=>t*t*(3-2*t);
-  const lookup=(i,j)=>rows[j]?.[i]??0;
-  function sample(x,z){
-   const i=Math.floor(x),j=Math.floor(z),u=smooth(x-i),v=smooth(z-j);
-   const across=k=>lookup(i,k)*(1-u)+lookup(i+1,k)*u;
-   return across(j)*(1-v)+across(j+1)*v;
+  const path=pts=>{ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y)};
+  const line=(pts,color,size=1)=>{path(pts);ctx.strokeStyle=color;ctx.lineWidth=size;ctx.stroke()};
+  const fill=(pts,color)=>{path(pts);ctx.closePath();ctx.fillStyle=color;ctx.fill()};
+  const base=(x,y)=>project(x,y,0);
+  fill([base(0,0),base(1,0),base(1,1),base(0,1)],'#061828');
+  for(let i=0;i<=10;i++){
+   line([base(i/10,0),base(i/10,1)],'#21506a',.6);
+   line([base(0,i/10),base(1,i/10)],'#21506a',.6);
   }
-  const trace=pts=>{
-   ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y);
-  };
-  const edge=nx-1,front=nz-1;
-  const floor=[at(-.5,-.5,0),at(edge+.5,-.5,0),at(edge+.5,front+.5,0),at(-.5,front+.5,0)];
-  trace(floor);ctx.closePath();ctx.fillStyle='#071d33';ctx.fill();
-  ctx.strokeStyle='#25617a';ctx.stroke();
-  for(let i=0;i<nx;i++){
-   trace([at(i,-.5,0),at(i,front+.5,0)]);ctx.strokeStyle='#32779280';ctx.stroke();
-  }
-  // Draw back-to-front contours. A missing sample tapers to the seabed.
-  const steps=Math.max(4,Math.ceil(92/nz)),across=Math.max(10,Math.ceil(90/nx));
-  const halfX=Math.floor(across/2),halfZ=Math.floor(steps/2);
-  let previousSide;
-  for(let k=-halfZ;k<=front*steps+halfZ;k++){
-   const z=k/steps,pts=[];
-   const row=Math.round(z),chosen=focus.value===''||school[row]?.id===+focus.value;
-   for(let t=-halfX;t<=edge*across+halfX;t++){
-    const x=t/across,val=sample(x,z);
-    pts.push(at(x,z,val));
+  // In profile each puzzle is a separate silhouette, with the newest in front.
+  if(cam===2){
+   for(let i=0;i<nx;i++){
+    const x=Math.round((i+.5)*W/nx);
+    let run=[];
+    const finish=()=>{
+     if(!run.length)return;
+     const color=shade(nx===1?1:.22+.78*i/(nx-1));
+     ctx.globalAlpha=.06;
+     fill([...run,[run.at(-1)[0],base(0,0)[1]],[run[0][0],base(0,0)[1]]],color);
+     ctx.globalAlpha=1;line(run,color,i===nx-1?2.4:1.15);run=[];
+    };
+    grid.forEach((row,y)=>{if(row[x]==null)finish();else run.push(project(x/W,y/H,row[x]))});
+    finish();
    }
-   const top=at(edge/2,z,peak)[1],bottom=at(edge/2,z,0)[1];
-   const sea=ctx.createLinearGradient(0,top,0,bottom);
-   sea.addColorStop(0,'#ffc875');sea.addColorStop(.23,'#ba8aff');sea.addColorStop(.44,'#2bbeca');
-   sea.addColorStop(.76,'#10638d');sea.addColorStop(1,'#082039');
-   const side=s>=0?pts.at(-1):pts[0],foot=at(s>=0?edge+halfX/across:-halfX/across,z,0);
-   if(previousSide){
-    trace([...previousSide,foot,side]);
-    ctx.closePath();ctx.fillStyle='#0b304a';ctx.fill();
-    ctx.strokeStyle='#124563';ctx.lineWidth=1;ctx.stroke();
+  }else{
+   const pts=grid.map((row,j)=>row.map((v,i)=>v==null?null:project(i/W,j/H,v)));
+   for(let j=0;j<H;j++)for(let k=0;k<W;k++){
+    const i=s<0?W-1-k:k;
+    const quad=[pts[j][i],pts[j][i+1],pts[j+1][i+1],pts[j+1][i]];
+    if(quad.some(q=>!q))continue;
+    const v=(grid[j][i]+grid[j][i+1]+grid[j+1][i+1]+grid[j+1][i])/4;
+    const color=shade(v/peak);
+    fill(quad,color);ctx.lineWidth=.8;ctx.strokeStyle=color;ctx.stroke();
+    if(j%4===0)line([quad[0],quad[1]],'#dbffff70',.7);
+    if(i%5===0)line([quad[0],quad[3]],'#c0faff55',.65);
    }
-   previousSide=[side,foot];
-   trace(pts);
-   ctx.globalAlpha=chosen ? .94 : .21;
-   ctx.lineTo(...at(edge+halfX/across,z,0).slice(0,2));
-   ctx.lineTo(...at(-halfX/across,z,0).slice(0,2));
-   ctx.closePath();ctx.fillStyle=sea;ctx.fill();
-   trace(pts);
-   ctx.lineWidth=k%steps===0?1.25:.6;
-   ctx.strokeStyle=k%steps===0?'#acfffedd':'#78dcff59';
-   ctx.stroke();
   }
-  ctx.globalAlpha=1;
-  school.forEach((p,j)=>{
-   if(focus.value!==''&&p.id!==+focus.value)return;
-   rows[j].forEach((v,i)=>{
-    if(v==null)return;
-    const top=at(i,j,v);
-    plotPoints.push({top,p,v,id:ids[i]});
-    ctx.beginPath();ctx.arc(top[0],top[1],focus.value===''?Math.min(3,w/150):4,0,Math.PI*2);
-    ctx.fillStyle=tint(v);ctx.fill();ctx.strokeStyle='#031527';ctx.lineWidth=1;ctx.stroke();
-   });
-  });
-  ctx.fillStyle='#d6faff';ctx.font='12px monospace';
-  for(const i of new Set([0,edge])){
-   const [x,y]=at(i,front+.5,0);
-   ctx.fillText('#'+ids[i],Math.max(4,Math.min(w-48,x-14)),Math.min(h-8,y+18));
+  raw.forEach((row,i)=>row.forEach((cell,j)=>{
+   if(!cell)return;
+   const x=(i+.5)/nx,z=(j+.5)/n;
+   const v=grid[Math.round(z*H)][Math.round(x*W)]??cell.v;
+   const top=project(x,z,v);
+   const label='#'+ids[i]+' · '+names[j]+(mode==='rank'?' · '+cell.p.label:'')+' · '+fmt(cell.v)+(mode==='dist'?(cell.v===1?' player':' players'):mode==='rare'?' avg pts · '+cell.count+' rows':' pts');
+   if(mode==='players'&&focus.value!==''){
+    if(cell.p.id!==+focus.value)return;
+    ctx.beginPath();ctx.arc(...top,4,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#072438';ctx.lineWidth=1;ctx.stroke();
+   }
+   plotPoints.push({top,label});
+  }));
+  ctx.font='11px monospace';ctx.textAlign='center';ctx.fillStyle='#d9f9ff';ctx.shadowColor='#03142a';ctx.shadowBlur=4;
+  function label(text,[x,y],dy){
+   const m=ctx.measureText(text).width/2+4;
+   ctx.fillText(text,Math.max(m,Math.min(w-m,x)),Math.max(14,Math.min(h-6,y+dy)));
   }
+  if(cam!==2)for(const i of new Set([0,nx-1]))label('#'+ids[i],base((i+.5)/nx,1),17);
+  const side=s>=0?0:1;
+  for(const j of new Set([0,Math.floor(n/2),n-1])){
+   const name=mode==='dist'?(j===13?'700':String(j*50)):names[j];
+   const pos=mode==='dist'?(j===13?1:j/n):(j+.5)/n;
+   const point=base(side,pos);
+   if(cam!==2)point[0]+=side?15:-15;
+   label(name,point,cam===2?17:-5);
+  }
+  if(cam===2)$('axisInfo').textContent=axes[mode]+' · One line per puzzle, newest in gold';
  }
- let drag;
- canvas.onpointerdown=e=>{drag=[e.clientX,+$('bearing').value];canvas.setPointerCapture(e.pointerId)};
- canvas.onpointermove=e=>{
-  if(drag){$('bearing').value=drag[1]+(e.clientX-drag[0])*.35;terrain();return}
-  inspect(e);
- };
+ function queuePaint(){
+  if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;terrain()});
+ }
  function inspect(e){
-  const rect=canvas.getBoundingClientRect();
-  let distance=30;
-  for(const {top,p,v,id} of plotPoints){
+  const rect=canvas.getBoundingClientRect();let best=38;
+  for(const {top,label} of plotPoints){
    const d=Math.hypot(e.clientX-rect.left-top[0],e.clientY-rect.top-top[1]);
-   if(d<distance){distance=d;$('readout').textContent=p.label+' · #'+id+' · '+v+' pts'}
+   if(d<best){best=d;$('readout').textContent=label}
   }
  }
- canvas.onpointerup=e=>{drag=null;inspect(e)};
+ canvas.onpointerdown=e=>{
+  drag=[e.clientX,e.clientY,+$('bearing').value,+$('tilt').value];
+  canvas.setPointerCapture(e.pointerId);
+ };
+ canvas.onpointermove=e=>{
+  if(!drag){inspect(e);return}
+  if($('viewAngle').selectedIndex!==0)return;
+  $('bearing').value=drag[2]+(e.clientX-drag[0])*.4;
+  $('tilt').value=drag[3]-(e.clientY-drag[1])*.3;
+  queuePaint();
+ };
+ canvas.onpointerup=e=>{
+  if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){
+   if(paintFrame){cancelAnimationFrame(paintFrame);paintFrame=0;terrain()}
+   inspect(e);
+  }
+  drag=null;
+ };
  canvas.onpointercancel=()=>drag=null;
- $('bearing').oninput=$('zoom').oninput=focus.onchange=terrain;
- $('older').onclick=()=>{offset=Math.max(0,offset-14);terrain()};
- $('newer').onclick=()=>{offset=Math.min(Math.max(0,history.length-14),offset+14);terrain()};
+ for(const id of ['bearing','tilt','zoom'])$(id).oninput=queuePaint;
+ for(const id of ['land','blurLevel','viewAngle','focusFish'])$(id).onchange=terrain;
+ timeline.oninput=()=>{halt();terrain()};
+ $('older').onclick=()=>{halt();timeline.value=Math.max(14,+timeline.value-14);terrain()};
+ $('newer').onclick=()=>{halt();timeline.value=Math.min(history.length,+timeline.value+14);terrain()};
+ $('grow').onclick=()=>{
+  if(timer){halt();$('grow').textContent='▶ Resume';return}
+  if(+timeline.value>=history.length)timeline.value=1;
+  terrain();$('grow').textContent='Ⅱ Pause';
+  timer=setInterval(()=>{
+   timeline.value=+timeline.value+1;terrain();
+   if(+timeline.value>=history.length)halt();
+  },Math.max(240,Math.min(900,18000/history.length)));
+ };
  $('pool').onclick=$('tank').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   stop();$('cards').querySelector('[data-id="'+b.dataset.id+'"]').click();
@@ -1570,10 +1701,10 @@ function mountOcean(){
   $('ocean').hidden=classic;$('classic').hidden=!classic;
   $('oldMode').setAttribute('aria-pressed',classic);$('oceanMode').setAttribute('aria-pressed',!classic);
   $('explore').setAttribute('aria-expanded',!classic&&!$('depths').hidden);
-  if(classic){$('depths').hidden=true;return}
+  if(classic){halt();$('depths').hidden=true;return}
   school=ranked;
   history=[...new Set(school.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
-  offset=Math.max(0,history.length-14);
+  halt();timeline.max=Math.max(1,history.length);timeline.value=timeline.max;
   const name=focus.selectedOptions[0]?.textContent;
   focus.replaceChildren(new Option('All swimmers',''));
   school.forEach(p=>focus.add(new Option(p.label,p.id,false,p.label===name)));
