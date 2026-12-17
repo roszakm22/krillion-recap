@@ -742,6 +742,10 @@ export default {
       const result = await env.RECAP_IMAGES.getByName("score-history").refreshDashboard();
       return Response.json(result, { headers: { "Cache-Control": "no-store" } });
     }
+    if (request.method === "GET" && url.pathname === "/dashboard/snapshot") {
+      const saved = await env.RECAP_IMAGES.getByName("score-history").dashboard();
+      return Response.json(saved, {headers: {"Cache-Control":"no-store", "X-Robots-Tag":"noindex"}});
+    }
     if (request.method === "GET" && ["/","/dashboard","/dashboard/"].includes(url.pathname)) {
       const data = await env.RECAP_IMAGES.getByName("score-history").dashboard();
       return new Response(dashboardPage(data), {headers: {
@@ -1179,7 +1183,138 @@ body:has(dialog[open]){overflow:hidden}
 #mcKeys button[aria-pressed=true]{background:var(--ink);color:#041727;border-color:var(--ink)}
 .mcSummary{text-align:center;color:#b4d2e2;font:13px/1.5 monospace;min-height:40px;margin:6px auto}
 @media(prefers-reduced-motion:no-preference){#forecast~.standing i{transition:width .1s linear}}
+/* Sunlit surface to deep water. Keep the moving layers separate from the data. */
+body{background:#020b19;isolation:isolate;color:#e9faff;min-height:100vh}
+#sea{position:fixed;inset:0;overflow:hidden;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 60% 105%,#10234a,transparent 65%),linear-gradient(#061327,#020915)}
+#sunlit{position:absolute;inset:0;background:radial-gradient(ellipse 85% 55% at 25% -10%,#137081 0%,#0b384c 42%,transparent 90%),linear-gradient(150deg,#092539,#06172b 60%,#041329)}
+#shafts{position:absolute;inset:-20% -25%;background:repeating-linear-gradient(112deg,#9dfff900 0% 8%,#91fffc0c 10%,#91fffc05 12%,transparent 13% 18%,#99ffff08 20%,transparent 26%);mask-image:linear-gradient(black,transparent 82%)}
+#plankton i{position:absolute;bottom:-12px;border-radius:50%;background:#b3fff8;box-shadow:0 0 7px #72efff;opacity:0}
+#halo{position:fixed;top:0;left:0;width:400px;height:400px;background:radial-gradient(circle,#56faff12,transparent 70%);opacity:0;transition:opacity .45s}
+#diveIntro.play{z-index:100}
+main>header{padding:0 0 14px;gap:10px;flex-wrap:wrap;border-color:#91faff2b}
+main>header>b{display:flex;align-items:center;color:#ecffff;letter-spacing:2px;text-shadow:0 0 24px #88fafd44}
+main>header>b svg{filter:drop-shadow(0 0 9px #ff73995e)}
+#identity{display:flex;align-items:center;gap:6px;margin-right:auto}
+#pin{font:600 14px system-ui;max-width:170px;background:#051a2bb3;border-color:#78e0e94d;border-radius:22px;padding:8px 10px}
+#pin.chosen{border-color:#59dfcd;color:#75fae6}
+#touchMode{border-radius:22px;font-size:12px;padding:9px}
+#touchMode[aria-pressed=true]{color:#74f5df;border-color:#74f5df}
+#personal{display:flex;align-items:center;justify-content:space-between;margin-top:12px;border:1px solid #5aefe353;border-radius:14px;background:linear-gradient(110deg,#124954cc,#0a1c30cc);padding:11px 14px;gap:10px}
+#personal[hidden]{display:none}
+#personal span{display:block;font:600 14px/1.5 system-ui;color:#a1fff0;overflow-wrap:anywhere}
+#personal button{flex:none;background:#0e3747;border-color:#64e6da57}
+#personal small{color:#c8e0eb;display:block}
+#leagueNav,.tabs{position:relative;isolation:isolate;background:#041526a6;border:1px solid #82e5f12e;padding:5px;border-radius:15px;gap:3px}
+#leagueNav button,.tabs button{border:0;border-radius:10px;color:#b8d1df;background:transparent;position:relative}
+#leagueNav button:hover,.tabs button:hover{background:#b2fbff0c;color:white}
+#leagueNav button[aria-pressed=true],.tabs button[aria-pressed=true]{color:#012732;background:#5beed9}
+#leagueNav.tracked button[aria-pressed=true],.tabs.tracked button[aria-pressed=true]{background:transparent}
+.tracked::before{content:"";z-index:-1;position:absolute;top:0;left:0;pointer-events:none;width:var(--nav-w);height:var(--nav-h);transform:translate(var(--nav-x),var(--nav-y));background:linear-gradient(115deg,#86fff0,#42d6d3);border-radius:10px;box-shadow:0 3px 22px #42e3d331,inset 0 1px #ddffff9c}
+#stats article,.fold,main section:not(:has(.hud)){border:1px solid #89d3e129;background:linear-gradient(128deg,#102c40db,#08182ce8);border-radius:18px;box-shadow:inset 0 1px #c4fcff0b,0 12px 32px #00071433}
+#stats article{position:relative;overflow:hidden;background:linear-gradient(122deg,#143c50ce,#071e33e6);padding:17px}
+#stats article:before{content:"";position:absolute;top:0;left:16px;width:34px;height:2px;background:var(--stat,#54f4dc);box-shadow:0 0 15px var(--stat,#54f4dc)}
+#stats article:nth-child(2){--stat:#71caff}#stats article:nth-child(3){--stat:#be9bff}#stats article:nth-child(4){--stat:#ffcb77}
+#stats article strong,.metrics b,.standing strong,.mcSides strong,.readouts b{font-variant-numeric:tabular-nums}
+#stats .micro{color:#acccdb}
+#stats strong{letter-spacing:-.035em}
+#stats article:last-child strong{color:#ffda95}
+#stats small{display:block;overflow-wrap:anywhere}
+.fold summary{border-radius:inherit}
+.fold summary:after{display:grid;place-items:center;width:28px;height:28px;line-height:1;background:#4cd6d912;border-radius:50%;flex-shrink:0}
+.fold[open]{border-color:#53e3dd63}
+main h1,main h2{letter-spacing:-.035em}
+#pool,.standing,#tank{border-radius:12px}
+.standing{background:linear-gradient(110deg,#12334ab8,#081b2fc9);border-color:#8dd9e624}
+.lane.isMine,.standing.isMine,.level.isMine{box-shadow:inset 3px 0 #69f9e2,inset 0 0 0 1px #65f8eb72;background:linear-gradient(95deg,#12545c,#0c2438)}
+.level.isMine{border-radius:9px}
+.level.isMine .fish span,.lane.isMine b,.standing.isMine b{color:#8bffef}
+.level.isMine .fish svg{filter:drop-shadow(0 0 7px #50fff4)}
+.lane,.level,.standing{scroll-margin-block:16px}
+#clock,#timeline{accent-color:#52e6d7;cursor:pointer}
+#refresh:disabled{background:linear-gradient(105deg,#0b374a 30%,#1f6374 50%,#0b374a 70%);background-size:200% 100%}
+#profile,#audit{background:linear-gradient(155deg,#103345fa,#081a2c 36%);border-color:#70e6fc55;box-shadow:0 25px 100px #01051099,inset 0 1px #b4fbff24}
+#profile header,#audit header{background:#0b2437ed}
+#profile header{z-index:3}
+#profile .metrics div{background:#0a1e32ab;border-color:#7bd8e337}
+#profile .metrics b{font-variant-numeric:tabular-nums}
+.ceremony{isolation:isolate;position:relative;overflow:hidden;border-radius:14px 14px 0 0;padding-top:40px;background:radial-gradient(ellipse at 50% 115%,#23647077,transparent 75%),#06192a}
+.ceremony div:not(:empty){position:relative}
+.ceremony div:not(:empty):before{content:"";position:absolute;inset:-80px -12px 0;pointer-events:none;clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);background:linear-gradient(transparent,color-mix(in srgb,var(--medal) 15%,transparent));z-index:-1}
+.ceremony div:nth-child(2):not(:empty):after{content:"♛";position:absolute;top:-35px;left:50%;transform:translateX(-50%);font:26px system-ui;color:#ffdb78;text-shadow:0 0 16px #ffcc56b0}
+.ceremony strong{color:#041524;text-shadow:0 1px #fffd;background:radial-gradient(circle,var(--medal) 0 16px,#152c3f 17px,transparent 19px),linear-gradient(color-mix(in srgb,var(--medal) 25%,#0c1f32),#08192a);border-color:var(--medal)}
+.ceremony div:last-child strong{font-size:19px;background:radial-gradient(circle,var(--medal) 0 12px,transparent 13px),#142637}
+.spark{position:absolute;top:0;left:var(--sx);height:5px;width:3px;background:var(--spec);pointer-events:none;opacity:0}
+#plot svg,#mcResult svg,#profile svg.historyChart{touch-action:pan-y;cursor:crosshair}
+#mcResult svg:focus-visible,#plot svg:focus-visible,.historyChart:focus-visible{outline:1px solid #8cffeb;outline-offset:4px}
+.traceBox{position:relative;isolation:isolate}
+.traceBox .traceTip{position:absolute;top:0;z-index:2;pointer-events:none;max-width:96%;width:max-content;padding:7px 10px;white-space:pre-line;background:#041725f7;border:1px solid #5ddfd0aa;box-shadow:0 6px 20px #010c19b0;border-radius:9px;color:#d7ffff;font:600 12px/1.5 monospace}
+.traceBox .traceTip:before{content:"";position:absolute;top:100%;left:var(--pointer);height:var(--height);border-left:1px dashed #85f6ed9e}
+#mcResult .mcExample{filter:drop-shadow(0 0 2px currentColor)}
+#mcResult [data-curve$="-2"]{filter:drop-shadow(0 0 2px currentColor)}
+#mcResult .mcMoving{opacity:0;pointer-events:none;filter:drop-shadow(0 0 4px currentColor)}
+#tank.resting *,body.sleeping #tank *,body.sleeping #sea *,body.sleeping .rotor,body:has(dialog[open]) #tank *,body:has(dialog[open]) #sea *{animation-play-state:paused!important}
+@media(min-width:801px) and (prefers-reduced-motion:no-preference){
+ body:not(.compact) :is(#leagueNav,#stats article,.fold:not([open]),#identity select){backdrop-filter:blur(12px)}
+}
+@media(max-width:900px){
+ #leagueNav{grid-template-columns:repeat(4,minmax(0,1fr))}
+ main>header{justify-content:space-between}
+ #identity{margin-right:0}
+ .syncControls{width:100%;flex-flow:row wrap;align-items:center;justify-content:space-between;gap:6px}
+ .syncControls small{width:auto;flex:1 0 120px}
+ #pin{font-size:16px;max-width:42vw;min-height:40px;padding:6px 10px}
+ #stats article{padding:14px 12px}
+ #mcResult [data-curve$="-2"],#mcResult .mcMoving{filter:none}
+}
+@media(max-width:550px){
+ #leagueNav{padding:4px;gap:2px}
+ #leagueNav button{font-size:clamp(10px,3vw,13px);letter-spacing:-.2px}
+ .tabs button{padding-inline:3px;min-height:38px}
+ #identity{gap:4px}
+ .syncControls button{padding:8px 10px}
+ main>header>b{font-size:17px;letter-spacing:1px}
+ main>header>b svg{width:29px}
+ #personal{padding:10px;gap:6px}
+ #personal small{font-size:11px}
+ #stats article{border-radius:14px}
+ .top{margin:20px 0 14px}
+ #leaguePanel{padding:12px}
+}
+@media(max-width:360px){.syncControls small{flex-basis:100%}#pin{max-width:40vw}#leagueNav button{font-size:10px}}
+@media(prefers-reduced-motion:no-preference){
+ .tracked::before{transition:transform .36s cubic-bezier(.21,.83,.24,1),width .3s,height .3s}
+ button:not(.lane,.fish){transition:color .2s,border-color .2s,background-color .2s,box-shadow .24s}
+ button:not(.lane,.fish):active{scale:.975}
+ #shafts{animation:driftLight 22s ease-in-out infinite alternate}
+ #plankton i{animation:floatSpeck var(--life) linear var(--lag) infinite}
+ #refresh:disabled{animation:findScores 1.45s linear infinite}
+ .fold[open]>.foldBody,.fold[open]>#questionChart,dialog[open]::backdrop{animation:fadeUp .32s ease-out}
+ .difficulty i,.standing i{transform-origin:left;animation:fillLine .64s cubic-bezier(.2,.7,.25,1) both}
+ #mcResult.stepping .mcMoving{display:none}
+ .spark{animation:glint 1.4s var(--lag) ease-out both}
+ .ceremony div:not(:empty):before{animation:lit 1s .16s ease-out both}
+ #plot svg,.historyChart,#mcResult:not(.stepping) svg{animation:drawPlot .7s cubic-bezier(.2,.7,.3,1) both}
+ #mcResult:not(.stepping) path[data-curve]:not([fill="none"]){animation:veil .95s both}
+ #mcResult .mcMoving{animation:runGlow 1.25s ease-out both;stroke-dasharray:1;stroke-dashoffset:1}
+ @keyframes runGlow{0%{opacity:0;stroke-dashoffset:1}38%{opacity:.55}70%{stroke-dashoffset:0;opacity:.38}100%{stroke-dashoffset:0;opacity:0}}
+ #mcResult .mcSplit i{transform-origin:left;animation:fillLine .5s both}
+ #mcResult.stepping .mcSplit i{animation:none}
+ .oceanCurtain:after{content:"";position:absolute;top:42%;left:50%;width:min(90vw,72vh,600px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:conic-gradient(transparent 70%,#36fbe709 85%,#49fff344 99%,#a6fffc9e);mask-image:radial-gradient(transparent 28%,black 45%,transparent 70%);animation:sonarScan 2.3s both linear}
+ .diveTitle,.schoolMark{z-index:1}
+ @keyframes sonarScan{0%{opacity:0;transform:rotate(-30deg)}15%,75%{opacity:1}100%{opacity:0;transform:rotate(420deg)}}
+ @keyframes driftLight{from{transform:translate3d(-5%,0,0) skew(-6deg)}to{transform:translate3d(7%,0,0) skew(3deg)}}
+ @keyframes floatSpeck{0%{transform:translate3d(0,0,0);opacity:0}20%,75%{opacity:.42}100%{transform:translate3d(25px,-108vh,0);opacity:0}}
+ @keyframes findScores{to{background-position:-200% 0}}
+ @keyframes fillLine{from{transform:scaleX(.03)}to{transform:scaleX(1)}}
+ @keyframes fadeUp{from{opacity:0}to{opacity:1}}
+ @keyframes lit{from{opacity:.1;transform:scaleX(.1)}to{opacity:1;transform:scaleX(1)}}
+ @keyframes drawPlot{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+ @keyframes veil{from{opacity:0}}
+ @keyframes glint{0%{transform:translateY(-5px);opacity:0}32%{opacity:.95}100%{transform:translate(12px,108px) rotate(260deg);opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){#tank *{animation-play-state:paused!important}.tracked::before{transition:none}#halo{display:none}}
 </style>
+<div id="sea" aria-hidden="true"><div id="sunlit"><div id="shafts"></div></div><div id="plankton"></div><div id="halo"></div></div>
 <div id="diveIntro" aria-hidden="true">
   <div class="oceanCurtain">
   <div class="schoolMark">
@@ -1225,13 +1360,14 @@ if (playIntro()) {
 } else intro.remove();
 </script>
 <main>
-<header><b>${shrimp}KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
+<header><b>${shrimp}KRILLION</b><div id="identity"><select id="pin" aria-label="My swimmer, remembered on this device" title="Remember a swimmer on this device"><option value="">My swimmer</option></select><button id="touchMode" aria-pressed="false" hidden>Haptics</button></div><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
 <div id="leagueNav" role="group" aria-label="League views"><button>Dashboard</button><button>Rankings</button><button>Players</button><button>Records</button><button>Odds</button><button>Seasons</button><button>Awards</button><button>System</button></div>
 <section id="leaguePanel" hidden></section>
 <div id="homeBoard">
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
+<div id="personal" hidden><div><span id="personalName"></span><small id="personalScore"></small></div><button id="personalOpen" aria-haspopup="dialog">My profile ↗</button></div>
 <details class="fold" id="distribution">
  <summary><span>Score distribution<small id="meanPreview"></small></span><span id="miniBars" aria-hidden="true"></span></summary>
  <div class="foldBody"><div class="row"><small id="sample"></small><select id="pick" aria-label="Highlight player"></select></div>
@@ -1266,7 +1402,7 @@ if (playIntro()) {
 <div class="row"><button id="grow">▶ Replay</button><input type="range" id="timeline" min="1" value="1" aria-label="Puzzle history"><b class="teal" id="through"></b></div>
 <div class="row"><small id="readout" role="status"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
 </div></details>
-</div><footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
+</div><footer>Central time · History since Dec 11, 2026. The dashboard checks saved scores every minute while open. My swimmer is saved on this device. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
@@ -1291,6 +1427,10 @@ function seasonProgress(d){
 const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>a.length?sum(a)/a.length:null,fmt=x=>x==null?'—':String(Math.round(x*10)/10);
 const date=d=>new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
 const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
+const hasScreen=typeof document!=='undefined'&&typeof document.addEventListener==='function'&&typeof matchMedia==='function';
+const compact=hasScreen&&(innerWidth<800||navigator.connection?.saveData||navigator.hardwareConcurrency<=4);
+const canMove=()=>hasScreen&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+let pinned=hasScreen?getPreference('swimmer'):'',refreshVersion=0;
 let today=data.today, players=data.players;
 let range=2,selected=-1;
 let activity = [];
@@ -1336,32 +1476,33 @@ $('closeAudit').onclick = () => $('audit').close();
 $('auditFilter').onchange = renderEvents;
 $('readAudit').onclick = readEvents;
 
+function showSync(){
+ $('sync').textContent=data.sync?'Last sync · '+new Date(data.sync).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Last sync unavailable';
+}
 function loadDashboard() {
  today=data.today;
  players=data.players;
- $('sync').textContent=data.sync?'Last sync · '+new Date(data.sync).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago'})+' CT':'Last sync unavailable';
+ showSync();
  $('date').textContent=new Date(today).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'UTC'})+' · '+seasonProgress(today);
  $('pick').textContent='';
  players.forEach((player,index)=>{
   player.id=index;
   $('pick').add(new Option(player.label,index));
  });
+ if(hasScreen)seedPins();
 }
 loadDashboard();
+selected=players.findIndex(p=>p.label===pinned);
 $('refresh').onclick=async()=>{
  const button=$('refresh'), status=$('refreshStatus');
- button.disabled=true;
+ refreshVersion++; button.disabled=true;
  status.textContent='Checking for scores…';
  const waiting=setTimeout(()=>{status.textContent='Still waiting for Teams. Showing saved scores…'},10000);
  try {
   const response=await fetch('/dashboard/refresh',{method:'POST',cache:'no-store'});
   if(!response.ok)throw new Error('Refresh failed');
   const result=await response.json();
-  const selectedName=players[selected]?.label;
-  data=result.data;
-  loadDashboard();
-  selected=players.findIndex(player=>player.label===selectedName);
-  draw();
+  replaceSnapshot(result.data);
   status.textContent={
    synced:result.retried?'Scores updated from Teams after one retry.':'Scores updated from Teams.',
    callbackTimeout:'Power Automate timed out after one retry. Showing saved scores.',
@@ -1602,7 +1743,7 @@ function fanCurve(s,j,x,y,reverse=false){
  }
  return d;
 }
-function fanChart(pool,fans,focus=-1,duel=false,run=-1){
+function fanChart(pool,fans,focus=-1,duel=false,run=-1,n=3000){
  const start=pool.some(o=>o.remaining===o.paths.length-1)?0:1;
  const series=fans.map(s=>[s[0],...s.slice(1+start)]);
  const last=series[0].length-1;
@@ -1612,15 +1753,24 @@ function fanChart(pool,fans,focus=-1,duel=false,run=-1){
  const step=Math.max(25,Math.ceil((top-bottom)/100)*25),base=Math.floor(bottom/step)*step;
  const ceiling=Math.max(base+step*2,Math.ceil(top/step)*step);
  const y=v=>184-158*(v-base)/(ceiling-base);
- let svg='<svg viewBox="0 0 400 222" role="img" aria-label="Projected weekly points through Sunday. Each line is a swimmer’s median.">';
+ let svg='<svg class="trace" tabindex="0" viewBox="0 0 400 222" role="img" aria-label="Projected weekly points through Sunday. Each line is a swimmer’s median.">';
  for(let v=base;v<=ceiling;v+=step)svg+='<path stroke="#234459" d="M42 '+y(v)+'H380"/><text x="36" y="'+(y(v)+4)+'" text-anchor="end">'+v+'</text>';
  for(let i=0;i<=last;i++){
   const label=i===0?'Now':['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][6-last+i];
-  svg+='<path stroke="#234459" stroke-dasharray="2 5" d="M'+x(i)+' 18V185"/><text x="'+x(i)+'" y="207" text-anchor="middle">'+label+'</text>';
+  const sample=series.map((s,k)=>({name:pool[k].q.label,v:s[i][2],range:s[i][0]+'–'+s[i][4]}));
+  const shown=focus>=0?[sample[focus]]:sample.sort((a,b)=>b.v-a.v).slice(0,3);
+  const tip=label+(focus<0&&!duel&&sample.length>3?' · Top 3 medians':' · Median pts')+'&#10;'+shown.map(p=>p.name+' · '+p.v+(focus>=0?'  ('+p.range+')':'')).join('&#10;');
+  svg+='<path data-x="'+x(i)/400+'" data-trace="'+tip+'" stroke="#234459" stroke-dasharray="2 5" d="M'+x(i)+' 18V185"/><text x="'+x(i)+'" y="207" text-anchor="middle">'+label+'</text>';
  }
  for(const k of series.map((_,i)=>i).sort((a,b)=>Number(a===focus)-Number(b===focus))){
   const s=series[k],highlight=duel||k===focus;
   svg+='<g fill="currentColor" style="color:'+mcColor(k)+'" opacity="'+(highlight?1:focus<0 ? .85 : .16)+'">';
+  if(highlight&&run<0&&mcTimer===null&&canMove()&&document.activeElement!==$('mcSeek')&&n===3000){
+   for(let m=0;m<(compact?3:6);m++){
+    const path=pool[k].paths.map(v=>Array(5).fill(v[(k*19+m*307)%3000]));
+    svg+='<path class="mcMoving" pathLength="1" d="'+fanCurve([path[0],...path.slice(1+start)],2,x,y)+'" fill="none" stroke="currentColor" stroke-width="1.5" style="animation-delay:'+m*65+'ms"/>';
+   }
+  }
   if(highlight)for(const j of [0,1])svg+='<path data-curve="'+k+'-'+j+'" opacity="'+(j ? .22 : .12)+'" d="'+fanCurve(s,j,x,y)+fanCurve(s,4-j,x,y,true)+'Z"/>';
   if(run>=0&&(focus<0||highlight)){
    const path=pool[k].paths.map(v=>Array(5).fill(v[run]));
@@ -1643,11 +1793,11 @@ function runExample(pool,n,focus=-1){
 function fieldForecast(pool,n,focus){
  const fans=pool.map(o=>fanStats(o,n));
  const final=focus>=0?fans[focus].at(-1):null;
- return '<div class="mcCaption">Projected weekly points</div>'+fanChart(pool,fans,focus,false,mcShowRun?n-1:-1)+runExample(pool,n,focus)+
+ return '<div class="mcCaption">Projected weekly points</div>'+fanChart(pool,fans,focus,false,mcShowRun?n-1:-1,n)+runExample(pool,n,focus)+
   '<div class="mcSummary">'+(final?'<b style="color:'+mcColor(focus)+'">'+pool[focus].q.label+' · '+final[2]+' pts</b> · 80% range '+final[0]+'–'+final[4]:'Tap a swimmer below to see their range. Tap again to show everyone.')+'</div>';
 }
 function fieldKeys(pool){
- return '<div id="mcKeys">'+pool.map((o,i)=>'<button data-swimmer="'+i+'" aria-pressed="false" style="--ink:'+mcColor(i)+'">'+o.q.label+'</button>').join('')+'</div>';
+ return '<div id="mcKeys">'+pool.map((o,i)=>'<button data-swimmer="'+i+'" aria-pressed="'+(i===mcFocus)+'" style="--ink:'+mcColor(i)+'">'+o.q.label+'</button>').join('')+'</div>';
 }
 function mcPercent(v,n){
  const p=100*v/n;
@@ -1658,18 +1808,20 @@ function forecastMatchup(a,b,n){
  const side=(o,k)=>'<div class="mc'+k+'"><strong>'+mcPercent(result[k*2],n)+'</strong><small>'+o.score.toLocaleString()+' pts now</small></div>';
  return '<div class="mcSides">'+side(a,0)+'<small>Tie<br>'+mcPercent(result[1],n)+'</small>'+side(b,1)+'</div>'+
   '<div class="mcSplit">'+result.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+['#52f6ec','#8097af','#ffb764'][i]+'"></i>').join('')+'</div>'+
-  '<div class="mcCaption">Projected weekly points</div>'+fanChart([a,b],fans,-1,true,mcShowRun?n-1:-1)+runExample([a,b],n)+
+  '<div class="mcCaption">Projected weekly points</div>'+fanChart([a,b],fans,-1,true,mcShowRun?n-1:-1,n)+runExample([a,b],n)+
   '<div class="mcLegend">'+[a,b].map((o,i)=>'<span class="mc'+i+'">'+(i?'┄ ':'━ ')+o.q.label+' · '+fans[i].at(-1)[2].toLocaleString()+'</span>').join('')+'</div>';
 }
 let mcAll=true,mcFocus=-1,mcShowRun=false;
 function forecastPanel(pool){
  mcAll=true;mcFocus=-1;mcShowRun=false;
- const select=i=>'<select id="mcPick'+i+'" aria-label="Swimmer '+(i+1)+'">'+pool.map((o,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+o.q.label+'</option>').join('')+'</select>';
+ mcFocus=pool.findIndex(o=>o.q.label===pinned);
+ const left=Math.max(0,mcFocus),right=left===0?1:0;
+ const select=i=>'<select id="mcPick'+i+'" aria-label="Swimmer '+(i+1)+'">'+pool.map((o,j)=>'<option value="'+j+'" '+((i===0?left:right)===j?'selected':'')+'>'+o.q.label+'</option>').join('')+'</select>';
  return '<div id="forecast"><div class="mcCaption">Monte Carlo &nbsp; // &nbsp; Sunday forecast</div>'+
   '<div id="mcModes" class="choice"><button id="mcAll" aria-pressed="true">All Players</button><button id="mcDuel" aria-pressed="false">Head-to-head</button></div>'+
   '<div id="mcPair" hidden><small>Who finishes Sunday with more points?</small><div class="mcSides">'+select(0)+'<small>VS</small>'+select(1)+'</div></div>'+
   '<div class="choice mcOverlay"><button id="mcShow" aria-pressed="false">Show individual run</button><button id="mcPrev" aria-label="Previous simulation" hidden>←</button><button id="mcNext" aria-label="Next simulation" hidden>→</button></div>'+
-  '<div id="mcResult">'+fieldForecast(pool,3000,-1)+'</div>'+
+  '<div id="mcResult">'+fieldForecast(pool,3000,mcFocus)+'</div>'+
   '<small>Main lines show medians. Dotted paths show the selected run. Inner bands cover the middle 50% of outcomes, outer bands 80%. Today can still change for anyone without a score.</small>'+
   '<div class="mcPlay"><button id="mcReplay">▶ Replay</button><label for="mcSeek" id="mcCount">3,000 / 3,000 runs</label></div>'+
   '<input id="mcSeek" type="range" min="1" max="3000" value="3000" aria-label="Simulations included">'+
@@ -1680,8 +1832,9 @@ let mcTimer=null;
 function stopReplay(){
  if(mcTimer!==null){clearInterval(mcTimer);mcTimer=null}
 }
-function renderForecast(n){
+function renderForecast(n,stepping=false){
  const pool=league.odds,output=$('mcResult');
+ output.classList?.toggle('stepping',stepping||mcTimer!==null);
  const smooth=mcTimer!==null&&typeof matchMedia==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
  const before=new Map();
  if(smooth)output.querySelectorAll('[data-curve]').forEach(p=>before.set(p.dataset.curve,p.getAttribute('d')));
@@ -1710,7 +1863,7 @@ function updateForecast(n){
  $('mcSeek').value=n;
  if(mcShowRun){$('mcPrev').disabled=n===1;$('mcNext').disabled=n===3000}
  $('mcCount').textContent=n.toLocaleString('en-US')+' / 3,000 runs';
- renderForecast(n);
+ renderForecast(n,true);
  $('leaguePanel').querySelectorAll('.standing').forEach((button,i)=>{
   const wins=pool[i].credits[n];
   button.querySelector('strong').innerHTML=mcPercent(wins,n);
@@ -1978,7 +2131,7 @@ function leagueView(){
  $('homeBoard').hidden=!home;panel.hidden=home;
  if(!document.createElement)return;
  for(const button of $('leagueNav').querySelectorAll('button'))button.setAttribute('aria-pressed',button.textContent===leaguePage);
- if(home)return;
+ if(home){if(hasScreen)repositionTabs();return}
  const {people,games,seasons}=league;
  const active=people.filter(q=>q.games.length);
  const row=(q,place,caption,value,extra='',bar=null)=>'<button class="standing" data-profile="'+q.id+'" aria-haspopup="dialog"><span class="number">'+(place?'#'+place:'↗')+'</span><span><b>'+q.label+'</b><small>'+caption+'</small>'+(bar==null?'':'<i style="width:'+Math.min(100,bar)+'%"></i>')+'</span><span><strong>'+value+'</strong><small>'+extra+'</small></span></button>';
@@ -2042,6 +2195,7 @@ function leagueView(){
   }
  }
  panel.innerHTML=leaguePage==='System'?body:'<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
+ if(hasScreen)decorateLeague();
  if(leaguePage==='System')loadHealth();
 }
 $('questionChart').onchange=e=>{
@@ -2049,7 +2203,11 @@ $('questionChart').onchange=e=>{
 };
 $('leagueNav').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(leaguePage===b.textContent)return;
+ const buttons=[...$('leagueNav').querySelectorAll('button')];
+ const direction=buttons.indexOf(b)>buttons.findIndex(x=>x.textContent===leaguePage)?1:-1;
  leaguePage=b.textContent;draw();
+ revealPanel($(leaguePage==='Dashboard'?'homeBoard':'leaguePanel'),direction);
 };
 $('leaguePanel').oninput=e=>{
  if(e.target.id==='mcSeek'){stopReplay();updateForecast(+e.target.value)}
@@ -2109,6 +2267,7 @@ function draw(){
  histogramPlayers=ranked;histogramScores=all;
  showHistogram();
  if(typeof renderOcean==='function')renderOcean(ranked,high);
+ if(hasScreen)decorateHome();
 }
 let histogramPlayers=[],histogramScores=[];
 function showHistogram(){
@@ -2132,12 +2291,13 @@ function chart(scores,p){
   const height=30*n/peak;
   return '<rect x="'+i*8+'" y="'+(34-height)+'" width="6" height="'+height+'" rx="1" fill="#53e4d3"/>';
  }).join('')+'<path stroke="#ffcf79" stroke-width="2" d="M'+(mean/max*bins.length*8)+' 1V36"/></svg>';
- let svg='<svg role="img" aria-label="Score counts by 50-point interval" width="'+w+'" height="212" font-family="monospace" font-size="11" fill="#9cb8c9"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#35dbe8" stop-opacity=".38"/><stop offset="1" stop-color="#35dbe8" stop-opacity=".02"/></linearGradient></defs>';
+ let svg='<svg class="trace" tabindex="0" role="img" aria-label="Score counts by 50-point interval" width="'+w+'" height="212" font-family="monospace" font-size="11" fill="#9cb8c9"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#35dbe8" stop-opacity=".38"/><stop offset="1" stop-color="#35dbe8" stop-opacity=".02"/></linearGradient></defs>';
  for(let i=0;i<=max;i+=w<440?200:100)svg+='<path d="M'+x(i)+' 36V184" stroke="#183747"/><text text-anchor="middle" x="'+x(i)+'" y="202">'+i+'</text>';
  let line='M18 184';
  bins.forEach((n,i)=>{
   const a=x(i*50),b=x((i+1)*50),mid=(a+b)/2;
-  svg+='<rect x="'+(a+1)+'" y="'+y(n)+'" width="'+(b-a-2)+'" height="'+(h-y(n))+'" fill="#42e4f3" opacity=".18"><title>'+i*50+'–'+((i+1)*50-(i===bins.length-1?0:1))+' points · '+n+' scores</title></rect>';
+  const interval=i*50+'–'+((i+1)*50-(i===bins.length-1?0:1));
+  svg+='<rect data-x="'+mid/w+'" data-trace="'+interval+' pts · '+n+' score'+(n===1?'':'s')+'" x="'+(a+1)+'" y="'+y(n)+'" width="'+(b-a-2)+'" height="'+(h-y(n))+'" fill="#42e4f3" opacity=".18"><title>'+i*50+'–'+((i+1)*50-(i===bins.length-1?0:1))+' points · '+n+' scores</title></rect>';
   line+=' C'+a+' '+y(bins[i-1]||0)+' '+a+' '+y(n)+' '+mid+' '+y(n);
  });
  line+=' Q'+right+' 184 '+right+' 184';
@@ -2173,7 +2333,12 @@ function detail(p){
  items.push(['Known 100s',sum(p.games.map(g=>g[8]))/100]);
  $('detail').innerHTML='<div class="row"><b class="pink">'+p.label+'</b>'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+(a.length>1?'<svg viewBox="0 0 125 40"><title>Scores in order · '+a.join(', ')+'</title><polyline fill="none" stroke="#47e8dc" stroke-width="2" points="'+points+'"/></svg>':'')+'</div>';
 }
-tabs.forEach((b,i)=>b.onclick=()=>{range=i;draw()});
+tabs.forEach((b,i)=>b.onclick=()=>{
+ if(i===range)return;
+ const old=hasScreen?positions():null,dir=i>range?1:-1;
+ range=i;draw();
+ if(hasScreen){revealPanel($('stats'),dir);showChanges(old,new Set())}
+});
 $('distribution').ontoggle=()=>{if($('distribution').open)showHistogram()};
 $('pick').onchange=()=>{selected=+$('pick').value;showHistogram()};
 // Profiles always use the complete score history, even from a filtered card.
@@ -2228,7 +2393,7 @@ function profileContent(player){
   leagueProfile(league.people[player.id],more)+
   matchupPicker(player)+
   '<h3>Score history</h3><div class="legend"><span class="teal">━ '+player.label+'</span><span class="pink">┄ Group average</span></div>'+
-  trendChart(recent)+
+  '<div class="trendWrap">'+trendChart(recent)+'</div>'+
   '<small>'+ (fmt(Math.abs(difference))==='0'?'Level with the group average':fmt(Math.abs(difference))+' points '+(difference>0?'above':'below')+' the group average')+' across the same puzzles.</small>'+
   '<h3>Points by category</h3>'+(total?'<div class="bar">'+mix.map((v,i)=>'<i style="background:'+colors[i]+';width:'+100*v/total+'%"></i>').join('')+'</div>':'')+
   '<div class="mix">'+mix.map((v,i)=>i===6&&!v?'':'<div><span style="color:'+colors[i]+'">■ '+names[i]+'</span><b>'+v.toLocaleString()+'</b></div>').join('')+'</div>'+
@@ -2238,12 +2403,13 @@ function profileContent(player){
 function trendChart(recent){
  const peak=Math.max(100,Math.ceil(Math.max(...recent.flatMap(g=>[g.score,g.mean]))/100)*100);
  const x=i=>recent.length===1?180:47+244*i/(recent.length-1),y=v=>121-96*v/peak;
- let svg='<svg viewBox="0 0 320 150" role="img" aria-label="Most recent scores versus group averages, detailed in the table below" font-family="monospace" font-size="10" fill="#98b7cd">';
+ let svg='<svg class="historyChart trace" tabindex="0" viewBox="0 0 320 150" role="img" aria-label="Most recent scores versus group averages, detailed in the table below" font-family="monospace" font-size="10" fill="#98b7cd">';
  for(const n of [0,peak/2,peak])svg+='<path stroke="#254254" d="M32 '+y(n)+'H308"/><text text-anchor="end" x="27" y="'+(y(n)+3)+'">'+n+'</text>';
  for(const key of ['mean','score']){
   const mine=key==='score',color=mine?'#47e8dc':'#ff779a';
   svg+='<polyline points="'+recent.map((g,i)=>x(i)+','+y(g[key])).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2" stroke-dasharray="'+(mine?'none':'4 4')+'"/>';
   recent.forEach((g,i)=>{
+   if(mine)svg+='<g data-x="'+x(i)/320+'" data-trace="#'+g.id+' · '+g.score+' pts&#10;Group avg · '+fmt(g.mean)+'"></g>';
    svg+='<circle cx="'+x(i)+'" cy="'+y(g[key])+'" r="'+(mine?3:4.5)+'" fill="'+color+'"><title>#'+g.id+' · '+fmt(g[key])+'</title></circle>';
    if(mine&&(recent.length<=6||!i||i===recent.length-1))svg+='<text x="'+x(i)+'" y="139" text-anchor="middle">#'+g.id+'</text><text x="'+x(i)+'" y="'+(y(g.score)-8)+'" text-anchor="middle" fill="'+color+'">'+g.score+'</text>';
   });
@@ -2310,17 +2476,21 @@ function openPlayer(id){
  }
  profile.showModal();
  profile.scrollTop=0;
+ if(hasScreen)animateProfile(returnTo);
 };
 // Dashboard-only views. Never call the sync or messaging endpoints.
 function mountOcean(){
- let frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const motionSetting=matchMedia('(prefers-reduced-motion: reduce)');
+ let frozen=motionSetting.matches;
+ motionSetting.addEventListener?.('change',()=>{frozen=motionSetting.matches;animate()});
  let frame, history=[], school=[], offset=0, plotPoints=[];
  const shades=['#acd2e7','#3adcfb','#ff716e','#b596ff','#ffcc56'];
  const tint=v=>v==null?'#849cb1':shades[v<=150?0:v<=250?1:v<=350?2:v<450?3:4];
  $('depths').ontoggle=terrain;
  function animate(){
   $('tank').classList.toggle('still',frozen);
-  $('motion').textContent=frozen?'Resume':'Pause';
+  $('motion').disabled=motionSetting.matches;
+  $('motion').textContent=motionSetting.matches?'Motion off':frozen?'Resume':'Pause';
  }
  $('motion').onclick=()=>{frozen=!frozen;animate()};
  $('scale').innerHTML=['0–150','151–250','251–350','351–449','450+'].map((v,i)=>'<span style="color:'+shades[i]+'">■ '+v+'</span>').join('');
@@ -2338,12 +2508,12 @@ function mountOcean(){
    art+='<path fill="#06182b" d="M'+i*10+' '+(y+7+i%4*3)+'h10v30h-10z"/>';
   }
   art+='</svg>';
-  for(let i=0;i<45;i++)art+='<i class="foam" style="left:'+i*37%100+'%;width:'+(3+i%7)+'px;aspect-ratio:1;animation-delay:-'+(i*3.31%14)+'s"></i>';
+  for(let i=0;i<(compact?14:32);i++)art+='<i class="foam" style="left:'+i*37%100+'%;width:'+(3+i%7)+'px;aspect-ratio:1;animation-delay:-'+(i*3.31%14)+'s"></i>';
   tank.innerHTML=art;
   list.forEach((p,i)=>{
    const b=document.createElement('button'),level=document.createElement('div');
    const rank=p.games.length?1+list.filter(q=>q.total>p.total).length:0;
-   level.className='level';
+   level.className='level';level.dataset.swimmerName=p.label;level.classList.toggle('isMine',p.label===pinned);
    level.style.setProperty('--medal',['#ffda72','#e5ebff','#ffb381'][rank-1]||'#99bfd4');
    const status=!p.last?'No scores':p.gap>=4?'Inactive':p.gap?'Pending':'Submitted';
    const stage=stageFor(league.people[p.id]);
@@ -2378,7 +2548,7 @@ function mountOcean(){
   const ids=[...new Set(lanes.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
   const entries=lanes.map((p,index)=>{
    const lane=document.createElement('button');
-   lane.className='lane';lane.dataset.id=p.id;
+   lane.className='lane';lane.dataset.id=p.id;lane.classList.toggle('isMine',p.label===pinned);
    lane.innerHTML='<b><span class="place"></span>'+p.label+'</b><span class="water"><i class="wake"></i><svg class="racer" viewBox="0 0 30 22" shape-rendering="crispEdges"><path fill="#baffff" d="M0 9h6v2H0zm2 6h9v2H2z"/><path fill="var(--ink)" d="M5 12h5V9h10V6h7v7h-6v2H5z"/><path fill="#031527" d="M24 9h4v2h-4z"/><path class="stroke" fill="#ffe6c2" d="M16 10V4h7v3h-4v3z"/></svg></span><strong style="color:var(--ink)"></strong>';
    pool.append(lane);
    const totals=[0],scores=new Map(p.games.map(g=>[g[2],g[1]]));
@@ -2536,7 +2706,7 @@ function mountOcean(){
  }
  function terrain(){
   if(leaguePage!=='Dashboard'||!$('depths').open){halt();return}
-  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,2);
+  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,compact?1.5:2);
   canvas.width=w*r;canvas.height=h*r;
   const ctx=canvas.getContext('2d');ctx.scale(r,r);
   const end=history.length?+timeline.value:0;
@@ -2696,9 +2866,295 @@ function mountOcean(){
   race(high);aquarium(high);terrain();
  };
 }
+// Local preferences never go into the score archive or the Teams requests.
+function getPreference(key){
+ try{return localStorage.getItem('krillion.'+key)||''}catch{return ''}
+}
+function setPreference(key,value){
+ try{if(value)localStorage.setItem('krillion.'+key,value);else localStorage.removeItem('krillion.'+key)}catch{}
+}
+function preferredIndex(list,label){
+ return label?list.findIndex(p=>p.label===label):-1;
+}
+function scoreChanges(previous,current){
+ const byName=new Map(previous.map(p=>[p.label,new Map(p.games.map(g=>[g[2],g[1]]))]));
+ return new Set(current.filter(p=>p.games.some(g=>byName.get(p.label)?.get(g[2])!==g[1])).map(p=>p.label));
+}
+function seedPins(){
+ const pin=$('pin');
+ if(!pin?.replaceChildren)return;
+ pin.replaceChildren(new Option('My swimmer',''));
+ for(const p of [...players].sort((a,b)=>a.label.localeCompare(b.label)))pin.add(new Option(p.label,p.label));
+ pin.value=preferredIndex(players,pinned)>=0?pinned:'';
+ pin.classList.toggle('chosen',!!pin.value);
+}
+function paintPersonal(){
+ const box=$('personal'),p=players[preferredIndex(players,pinned)];
+ box.hidden=!p;
+ if(!p)return;
+ const current=p.games.find(g=>g[0]===today);
+ const weekly=players.map(q=>sum(q.games.filter(g=>g[0]>=data.monday).map(g=>g[1])));
+ const total=weekly[p.id],played=p.games.some(g=>g[0]>=data.monday);
+ $('personalName').textContent=p.label+' · '+(current?current[1]+' pts today':'No score today');
+ $('personalScore').textContent=played?'#'+(1+weekly.filter(v=>v>total).length)+' this week · '+total.toLocaleString()+' pts':'Waiting for this week’s first score';
+}
+function trackTab(container){
+ const active=container.querySelector('button[aria-pressed="true"]');
+ if(!active||!active.offsetWidth)return;
+ for(const [key,value] of Object.entries({x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight}))
+  container.style.setProperty('--nav-'+key,value+'px');
+ container.classList.add('tracked');
+}
+function repositionTabs(){
+ trackTab($('leagueNav'));
+ if(leaguePage==='Dashboard')trackTab(document.querySelector('.tabs'));
+}
+function animateNumber(el,start=0){
+ const label=el.textContent;
+ const match=/^(#?)([0-9,]+(?:[.][0-9]+)?)(%| pts| [/] [0-9]+)?$/.exec(label);
+ if(!match||!canMove())return;
+ const value=Number(match[2].replaceAll(',',''));
+ if(!Number.isFinite(value)||value===start)return;
+ const decimals=match[2].includes('.')?1:0;
+ const format=new Intl.NumberFormat('en-US',{maximumFractionDigits:decimals,minimumFractionDigits:decimals,useGrouping:match[2].includes(',')});
+ const begin=performance.now();
+ let last=label;
+ function step(now){
+  if(!el.isConnected||el.textContent!==last)return;
+  const t=Math.min(1,Math.max(0,(now-begin)/540));
+  last=t===1||!canMove()?label:match[1]+format.format(start+(value-start)*(1-(1-t)**3))+(match[3]||'');
+  el.textContent=last;
+  if(t<1&&canMove())requestAnimationFrame(step);
+ }
+ requestAnimationFrame(step);
+}
+function revealPanel(panel,dir=1){
+ if(!canMove()||!panel?.animate)return;
+ panel.getAnimations().forEach(a=>a.cancel());
+ panel.animate([{opacity:.22,transform:'translate('+dir*12+'px,6px)'},{opacity:1,transform:'none'}],
+  {duration:310,easing:'cubic-bezier(.17,.75,.22,1)'});
+}
+function animateProfile(origin){
+ if(!canMove()||!origin?.getBoundingClientRect||!profile.animate)return;
+ const a=origin.getBoundingClientRect(),b=profile.getBoundingClientRect();
+ const dx=a.x+a.width/2-b.x-b.width/2,dy=a.y+a.height/2-b.y-b.height/2;
+ profile.animate([{transform:'translate('+dx+'px,'+dy+'px) scale(.18)',opacity:.12,borderRadius:'60px'},
+ {transform:'translate(0,0) scale(1)',opacity:1,borderRadius:'18px'}],{duration:360,easing:'cubic-bezier(.2,.82,.2,1)'});
+ profile.querySelectorAll('.metrics b').forEach(el=>animateNumber(el));
+}
+function decorateLeague(){
+ if(!hasScreen)return;
+ repositionTabs();
+ const panel=$('leaguePanel');
+ if(panel.hidden)return;
+ panel.querySelectorAll('.standing').forEach((el,i)=>{
+  el.classList.toggle('isMine',players[+el.dataset.profile]?.label===pinned);
+  if(i<8&&leaguePage!=='Odds'){
+   animateNumber(el.querySelector('strong'));
+   if(el.querySelector('.number')?.textContent.startsWith('#'))animateNumber(el.querySelector('.number'));
+  }
+ });
+ if(canMove()){
+  const ceremony=panel.querySelector('.ceremony');
+  if(ceremony)for(let i=0;i<(compact?10:23);i++){
+   const star=document.createElement('i');
+   star.className='spark';
+   star.style.cssText='--sx:'+(i*41%96)+'%;--lag:'+(i*17%50+18)+'0ms;--spec:'+['#78fff2','#ffd683','#e1f3ff'][i%3];
+   ceremony.append(star);
+  }
+  panel.querySelectorAll('.readouts b,.reactor strong').forEach(el=>animateNumber(el));
+ }
+}
+function decorateHome(){
+ if(!hasScreen)return;
+ paintPersonal();repositionTabs();
+ $('stats').querySelectorAll('strong').forEach((el,i)=>{
+  const start=$('stats').dataset['previous'+i];
+  animateNumber(el,Number(start)||0);
+  $('stats').dataset['previous'+i]=parseFloat(el.textContent)||0;
+ });
+}
+function positions(){
+ const old=new Map();
+ if(!hasScreen||!canMove())return old;
+ for(const el of document.querySelectorAll('.lane,.level,.standing')){
+  const label=el.dataset.swimmerName||players[+(el.dataset.id??el.dataset.profile)]?.label;
+  if(label)old.set(el.classList[0]+':'+label,el.getBoundingClientRect().top);
+ }
+ return old;
+}
+function showChanges(old,changed){
+ if(!hasScreen||!canMove())return;
+ const moving=[];
+ for(const el of document.querySelectorAll('.lane,.level,.standing')){
+  const label=el.dataset.swimmerName||players[+(el.dataset.id??el.dataset.profile)]?.label;
+  if(!label)continue;
+  const y=old.get(el.classList[0]+':'+label);
+  if(y!=null)moving.push([el,y-el.getBoundingClientRect().top]);
+  if(changed.has(label)&&el.animate)el.animate([{boxShadow:'inset 0 0 0 2px #64fff2',backgroundColor:'#15525d'},{boxShadow:'inset 0 0 0 2px transparent'}],{duration:1900});
+ }
+ for(const [el,d] of moving)if(Math.abs(d)>1&&el.animate)el.animate([{translate:'0 '+d+'px'},{translate:'0 0'}],{duration:640,easing:'cubic-bezier(.22,.72,.18,1)'});
+}
+function replaceSnapshot(next){
+ if(!next||!Array.isArray(next.players)||!next.today)throw Error('Missing score snapshot');
+ const old=positions(),changed=scoreChanges(players,next.players);
+ const selectedName=players[selected]?.label;
+ data=next;
+ loadDashboard();
+ selected=preferredIndex(players,selectedName);
+ if(selected<0)selected=preferredIndex(players,pinned);
+ draw();
+ showChanges(old,changed);
+ return changed.size;
+}
+function setupPersonal(){
+ $('pin').onchange=e=>{
+  pinned=e.target.value;
+  setPreference('swimmer',pinned);
+  selected=preferredIndex(players,pinned);
+  $('pin').classList.toggle('chosen',!!pinned);
+  draw();
+ };
+ $('personalOpen').onclick=e=>{
+  const id=preferredIndex(players,pinned);
+  if(id>=0){returnTo=e.currentTarget;openPlayer(id)}
+ };
+ const touch=$('touchMode');
+ if(typeof navigator.vibrate==='function'&&matchMedia('(pointer: coarse)').matches){
+  touch.hidden=false;
+  let enabled=getPreference('touch')==='on';
+  touch.setAttribute('aria-pressed',enabled);
+  touch.onclick=()=>{enabled=!enabled;touch.setAttribute('aria-pressed',enabled);setPreference('touch',enabled?'on':'')};
+  document.addEventListener('click',e=>{if(enabled&&e.isTrusted&&e.target.closest('button,summary'))navigator.vibrate(9)});
+ }
+}
+function setupSea(){
+ const sun=$('sunlit'),light=$('halo');
+ document.body.classList.toggle('compact',compact);
+ for(let i=0;i<(compact?10:26);i++){
+  const particle=document.createElement('i');
+  particle.style.cssText='left:'+(i*31%101)+'%;width:'+(1+i%3)+'px;aspect-ratio:1;--life:'+(15+i%11)+'s;--lag:-'+(i*1.89%18)+'s';
+  $('plankton').append(particle);
+ }
+ let pending=0;
+ function depth(){
+  pending=0;
+  const max=Math.max(1,document.documentElement.scrollHeight-innerHeight);
+  sun.style.opacity=String(Math.max(.09,1-.91*Math.min(1,Math.max(0,scrollY/max))));
+ }
+ function queue(){if(!pending)pending=requestAnimationFrame(depth)}
+ addEventListener('scroll',queue,{passive:true});
+ if(typeof ResizeObserver==='function')new ResizeObserver(queue).observe(document.querySelector('main'));
+ queue();
+ let glow=0;
+ function illuminate(e){
+  if(!canMove()||e.target.closest('dialog'))return;
+  light.style.transform='translate3d('+(e.clientX-200)+'px,'+(e.clientY-200)+'px,0)';
+  light.style.opacity='1';
+  clearTimeout(glow);glow=setTimeout(()=>light.style.opacity='0',1000);
+ }
+ document.addEventListener('pointerdown',illuminate,{passive:true});
+ if(!compact)document.addEventListener('pointermove',illuminate,{passive:true});
+ if(typeof IntersectionObserver==='function'){
+  const observer=new IntersectionObserver(entries=>{for(const entry of entries)entry.target.classList.toggle('resting',!entry.isIntersecting)},{rootMargin:'100px'});
+  observer.observe($('tank'));
+ }
+ document.addEventListener('visibilitychange',()=>document.body.classList.toggle('sleeping',document.hidden));
+}
+// Read saved public data only. Never initiate a Teams refresh on a timer.
+function watchSavedScores(){
+ let reading=false;
+ const busy=()=>document.hidden||leaguePage!=='Dashboard'||profile.open||$('audit').open||$('refresh').disabled||
+  $('pool').classList.contains('running')||$('depths').open||+$('clock').value<+$('clock').max||
+  document.activeElement?.matches('select:focus-visible,input:focus-visible,.lane:focus-visible,.fish:focus-visible');
+ async function check(){
+  if(reading||busy())return;
+  const previous=data,version=refreshVersion;
+  const controller=new AbortController();
+  const deadline=setTimeout(()=>controller.abort(),12000);
+  reading=true;
+  try{
+   const res=await fetch('/dashboard/snapshot',{cache:'no-store',signal:controller.signal});
+   if(!res.ok)return;
+   const next=await res.json();
+   if(busy()||data!==previous||version!==refreshVersion||!Array.isArray(next.players))return;
+   const identical=next.today===today&&next.size===data.size&&JSON.stringify(next.players)===JSON.stringify(players,(k,v)=>k==='id'?undefined:v)&&
+    JSON.stringify(next.questionStats)===JSON.stringify(data.questionStats);
+   if(identical){
+    if(next.sync!==data.sync){data.sync=next.sync;showSync()}
+    return;
+   }
+   const n=replaceSnapshot(next);
+   $('refreshStatus').textContent=n?'Saved scores updated for '+n+' swimmer'+(n===1?'':'s')+'.':'Dashboard updated.';
+  }catch{ /* Preserve the last complete snapshot if offline. */ }
+  finally{clearTimeout(deadline);reading=false}
+ }
+ setInterval(check,60000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+}
+function setupTraces(){
+ let current=null,index=0,tip=null,timeout=0;
+ function clear(){clearTimeout(timeout);tip?.remove();tip=null;current=null}
+ function show(svg,i){
+  const points=svg.querySelectorAll('[data-trace]');
+  if(!points.length)return;
+  if(current!==svg)clear();
+  current=svg;index=Math.max(0,Math.min(points.length-1,i));
+  const item=points[index],host=svg.parentElement;
+  host.classList.add('traceBox');
+  if(!tip){
+   tip=document.createElement('div');tip.className='traceTip';tip.setAttribute('role','status');host.append(tip);
+  }
+  tip.textContent=item.dataset.trace;
+  const bounds=svg.getBoundingClientRect(),outer=host.getBoundingClientRect();
+  const marker=bounds.left-outer.left+bounds.width*Number(item.dataset.x);
+  const left=Math.max(0,Math.min(host.clientWidth-tip.offsetWidth,marker-tip.offsetWidth/2));
+  tip.style.left=left+'px';
+  tip.style.top=(bounds.top-outer.top)+'px';
+  tip.style.setProperty('--pointer',(marker-left)+'px');
+  tip.style.setProperty('--height',Math.max(0,bounds.height-tip.offsetHeight-20)+'px');
+  clearTimeout(timeout);timeout=setTimeout(clear,4000);
+ }
+ function inspect(e){
+  const svg=e.target.closest('svg.trace');
+  if(!svg||e.pointerType==='touch'&&e.type==='pointermove'&&!e.buttons)return;
+  if(svg.closest('#mcResult')&&mcTimer!==null)return;
+  const rect=svg.getBoundingClientRect();
+  const x=(e.clientX-rect.left)/rect.width;
+  let d=Infinity,i=0;
+  svg.querySelectorAll('[data-trace]').forEach((p,k)=>{
+   const delta=Math.abs(x-Number(p.dataset.x));
+   if(delta<d){i=k;d=delta}
+  });
+  if(current!==svg||i!==index)show(svg,i);
+ }
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('svg.trace'))clear();else inspect(e)},{passive:true});
+ document.addEventListener('pointermove',inspect,{passive:true});
+ document.addEventListener('pointerout',e=>{
+  if(current&&e.pointerType==='mouse'&&current.contains(e.target)&&!current.contains(e.relatedTarget))clear();
+ });
+ document.addEventListener('keydown',e=>{
+  if(!e.target.matches('svg.trace'))return;
+  if(e.key==='Escape'&&current){clear();e.preventDefault();return}
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();
+  show(e.target,e.key==='Home'?0:e.key==='End'?Infinity:current!==e.target?0:index+(e.key==='ArrowRight'?1:-1));
+ });
+ document.addEventListener('focusout',e=>{if(current===e.target)clear()});
+}
 const renderOcean=typeof document.createElement==='function'?mountOcean():null;
 
-let width=innerWidth;window.onresize=()=>{if(width!==innerWidth){width=innerWidth;draw()}};
+let width=innerWidth,resizeTimer;
+window.onresize=()=>{
+ if(width===innerWidth)return;
+ width=innerWidth;
+ clearTimeout(resizeTimer);
+ resizeTimer=setTimeout(()=>{
+  if(leaguePage==='Dashboard')draw();
+  else if(hasScreen)repositionTabs();
+ },120);
+};
+if(hasScreen){setupSea();setupTraces();setupPersonal();watchSavedScores()}
 draw();
 </script></html>`;
 }
