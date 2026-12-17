@@ -117,3 +117,34 @@ context.reports[2].summary='DM failed · C';
 assert(backupRow().includes('Check audit'));
 assert(evaluate('reactor(3,4)').includes('75%'));
 assert(!evaluate('reactor(0,0)').includes('NaN'));
+// Each matchup uses paired draws and every replay prefix preserves title shares.
+context.draws=odds;
+for(const n of [1,51,1000,3000]){
+ assert(Math.abs(odds.reduce((s,o)=>s+o.credits[n],0)-n)<1e-6);
+ assert.equal(evaluate('duelStats(draws[0],draws[1],'+n+').reduce((a,b)=>a+b)'),n);
+}
+for(const o of odds){
+ assert.equal(o.credits[3000],o.wins);
+ assert.equal(o.paths.length,8);
+ assert(o.paths[0].every(v=>v===o.score));
+}
+const sunday=weeklyOdds(l,'2026-12-20',day);
+assert(sunday[0].paths[1].every(v=>v===sunday[0].score));
+context.fixed=weeklyOdds(buildLeague([make(0,[null,null,null,null,null,null,100]),make(1,[null,null,null,null,null,null,100])],'2026-12-20'),'2026-12-20',day);
+assert.equal(evaluate('duelStats(...fixed,3000)[1]'),3000);
+assert.equal(context.fixed[0].wins,1500);
+assert.match(evaluate('forecastMatchup(...fixed,3000)'),/Final totals are fixed/);
+assert.match(evaluate('forecastPanel(draws)'),/polygon.*Sun|Sun.*polygon/);
+let tick;
+context.setInterval=fn=>{tick=fn;return 1};
+context.clearInterval=()=>{tick=null};
+evaluate('leaguePage="Odds";leagueView()');
+$('mcPick0').value='0';$('mcPick1').value='1';$('mcSeek').value='3000';
+evaluate('replayForecast()');
+assert.equal(nodes.mcSeek.value,1);
+tick();evaluate('replayForecast()');assert.equal(tick,null);
+evaluate('replayForecast()');
+for(let i=0;i<120&&tick;i++)tick();
+assert.equal(nodes.mcSeek.value,3000);
+assert.equal(nodes.mcResult.innerHTML,evaluate('forecastMatchup(league.odds[0],league.odds[1],3000)'));
+console.log('Paired simulation, fan chart and replay passed');

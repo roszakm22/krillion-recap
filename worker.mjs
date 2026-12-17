@@ -1152,6 +1152,21 @@ body:has(dialog[open]){overflow:hidden}
 .ruler{color:#8cb2c6;font-size:10px;margin-top:4px}
 .hudFoot small{flex:1 1 300px;max-width:540px}
 @media(max-width:760px){.hudGrid{grid-template-columns:1fr;gap:12px;margin:12px 0}.reactor{max-width:266px}.hudHead button{font-size:12px;padding:9px 7px}.channelLog{font-size:13px;padding-left:11px}.hud small{font-size:11px}.hudHead span{letter-spacing:1px}}
+#forecast{border:1px solid #22546c;border-radius:14px;padding:clamp(12px,3vw,24px);background:radial-gradient(ellipse at 10% 0,#0d3847,transparent 65%),#051725;margin:16px auto 24px;font-variant-numeric:tabular-nums}
+#forecast small{font-size:13px;line-height:1.45;color:#aac3d6}
+.mcCaption{font:700 12px/1.6 monospace;letter-spacing:1.4px;text-transform:uppercase;color:#7deaff;margin:0 0 6px}
+.mcSides{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;text-align:center;margin:14px 0 8px}
+.mc0,#mcPick0{color:#52f6ec}.mc1,#mcPick1{color:#ffb764}
+#forecast select{width:100%;min-width:0;border:1px solid currentColor;background:#071c2d;padding:10px 6px;font-size:16px;text-align:center}
+.mcSides strong{font:700 clamp(23px,6vw,38px)/1.15 system-ui;display:block}
+.mcSplit{display:flex;height:7px;overflow:hidden;border-radius:8px;margin:14px 0 24px}
+#mcResult svg{width:100%;max-width:630px;display:block;margin:auto}
+#mcResult text{fill:#acc7da;font:14px monospace}
+.mcLegend,.mcPlay{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;justify-content:center;font:600 13px monospace;margin:5px 0 12px}
+.mcPlay{justify-content:space-between;border-top:1px solid #22546c;padding-top:14px;margin:16px 0 0}
+#mcReplay{background:#55e8df;color:#041c2e;padding:10px 14px}
+#mcSeek{display:block;width:100%;height:30px;margin:5px 0;accent-color:#5af6e5}
+.mcDone{padding:16px;color:#cdeaff;text-align:center}
 </style>
 <div id="diveIntro" aria-hidden="true">
   <div class="oceanCurtain">
@@ -1457,17 +1472,120 @@ function weeklyOdds(league,today,monday){
    remaining:6-days(today,monday)+(played?0:1),chance:(complete.length+1)/(Math.min(27,days(today,recent[0][0]))+2)};
  });
  if(pool.length<2)return [];
+ const horizon=7-days(today,monday);
+ for(const o of pool){
+  o.paths=Array.from({length:horizon+1},()=>new Float64Array(3000));
+  o.credits=new Float64Array(3001);
+ }
  for(let i=0;i<3000;i++){
   let best=-1,ties=0;
   for(const q of pool){
    let v=q.score;
-   for(let j=0;j<q.remaining;j++)if(random()<q.chance)v+=q.samples[Math.floor(random()*q.samples.length)];
+   q.paths[0][i]=v;
+   for(let j=1;j<=horizon;j++){
+    if(j>horizon-q.remaining&&random()<q.chance)v+=q.samples[Math.floor(random()*q.samples.length)];
+    q.paths[j][i]=v;
+   }
    q.sim=v;
    if(v>best){best=v;ties=1}else if(v===best)ties++;
   }
-  for(const q of pool)if(q.sim===best)q.wins+=1/ties;
+  for(const q of pool){
+   if(q.sim===best)q.wins+=1/ties;
+   q.credits[i+1]=q.wins;
+  }
  }
  return pool.sort((a,b)=>b.wins-a.wins||b.score-a.score);
+}
+function duelStats(a,b,n){
+ const left=a.paths.at(-1),right=b.paths.at(-1);
+ let wins=0,losses=0;
+ for(let i=0;i<n;i++){
+  if(left[i]>right[i])wins++;
+  if(left[i]<right[i])losses++;
+ }
+ return [wins,n-wins-losses,losses];
+}
+function fanStats(o,n){
+ return o.paths.map(values=>{
+  const sorted=values.slice(0,n).sort();
+  return [.1,.25,.5,.75,.9].map(p=>sorted[Math.round((n-1)*p)]);
+ });
+}
+function fanChart(a,b,first,second){
+ const start=a.remaining===first.length-1||b.remaining===first.length-1?0:1;
+ const series=[first,second].map(s=>[s[0],...s.slice(1+start)]);
+ const last=series[0].length-1;
+ if(!last)return '<div class="mcDone">Both Sunday scores are in. Final totals are fixed.</div>';
+ const W=400,H=222,x=i=>46+330*i/last;
+ const top=Math.max(...series.flat().map(v=>v[4])),bottom=Math.min(a.score,b.score);
+ const step=Math.max(25,Math.ceil((top-bottom)/100)*25),base=Math.floor(bottom/step)*step;
+ const ceiling=Math.max(base+step*2,Math.ceil(top/step)*step);
+ const y=v=>184-158*(v-base)/(ceiling-base);
+ let svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Projected weekly points through Sunday. Shading shows the middle 80 and 50 percent of simulations.">';
+ for(let v=base;v<=ceiling;v+=step)svg+='<path stroke="#234459" d="M42 '+y(v)+'H380"/><text x="36" y="'+(y(v)+4)+'" text-anchor="end">'+v+'</text>';
+ for(let i=0;i<=last;i++){
+  const label=i===0?'Now':['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][7-last+i-1];
+  svg+='<path stroke="#234459" stroke-dasharray="2 5" d="M'+x(i)+' 18V185"/><text x="'+x(i)+'" y="207" text-anchor="middle">'+label+'</text>';
+ }
+ series.forEach((s,k)=>{
+  const line=j=>s.map((p,i)=>x(i)+','+y(p[j]));
+  svg+='<g fill="currentColor" class="mc'+k+'">';
+  for(const j of [0,1])svg+='<polygon opacity="'+(j ? .22 : .12)+'" points="'+line(j).concat(line(4-j).reverse()).join(' ')+'"/>';
+  svg+='<polyline fill="none" stroke="currentColor" stroke-width="3" '+(k?'stroke-dasharray="7 4"':'')+' points="'+line(2).join(' ')+'"/>';
+  s.forEach((p,i)=>svg+='<circle cx="'+x(i)+'" cy="'+y(p[2])+'" r="3.7" stroke="#061727"><title>'+p[2]+' pts · 80% range '+p[0]+'–'+p[4]+'</title></circle>');
+  svg+='</g>';
+ });
+ return svg+'</svg>';
+}
+function mcPercent(v,n){
+ const p=100*v/n;
+ return (p>0&&p<.05?'&lt;0.1':p<100&&p>99.95?'&gt;99.9':fmt(p))+'%';
+}
+function forecastMatchup(a,b,n){
+ const result=duelStats(a,b,n),fans=[fanStats(a,n),fanStats(b,n)];
+ const side=(o,k)=>'<div class="mc'+k+'"><strong>'+mcPercent(result[k*2],n)+'</strong><small>'+o.score.toLocaleString()+' pts now</small></div>';
+ return '<div class="mcSides">'+side(a,0)+'<small>Tie<br>'+mcPercent(result[1],n)+'</small>'+side(b,1)+'</div>'+
+  '<div class="mcSplit">'+result.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+['#52f6ec','#8097af','#ffb764'][i]+'"></i>').join('')+'</div>'+
+  '<div class="mcCaption">Projected weekly points</div>'+fanChart(a,b,...fans)+
+  '<div class="mcLegend">'+[a,b].map((o,i)=>'<span class="mc'+i+'">'+(i?'┄ ':'━ ')+o.q.label+' · '+fans[i].at(-1)[2].toLocaleString()+'</span>').join('')+'</div>';
+}
+function forecastPanel(pool){
+ const select=i=>'<select id="mcPick'+i+'" aria-label="Swimmer '+(i+1)+'">'+pool.map((o,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+o.q.label+'</option>').join('')+'</select>';
+ return '<div id="forecast"><div class="mcCaption">Monte Carlo &nbsp; // &nbsp; Head-to-head</div>'+
+  '<small>Who finishes Sunday with more points?</small><div class="mcSides">'+select(0)+'<small>VS</small>'+select(1)+'</div>'+
+  '<div id="mcResult">'+forecastMatchup(pool[0],pool[1],3000)+'</div>'+
+  '<small>Lines show median totals. Inner bands cover the middle 50% of outcomes, outer bands 80%. Today can still change for anyone without a score.</small>'+
+  '<div class="mcPlay"><button id="mcReplay">▶ Replay</button><label for="mcSeek" id="mcCount">3,000 / 3,000 runs</label></div>'+
+  '<input id="mcSeek" type="range" min="1" max="3000" value="3000" aria-label="Simulations included">'+
+  '<small>Replay or drag to see how the matchup and title odds settle as more runs are included.</small></div>'+
+  '<div class="mcCaption">Championship odds · Full field</div>';
+}
+let mcTimer=null;
+function stopReplay(){
+ if(mcTimer!==null){clearInterval(mcTimer);mcTimer=null}
+}
+function updateForecast(n){
+ const pool=league.odds;
+ $('mcSeek').value=n;
+ $('mcCount').textContent=n.toLocaleString('en-US')+' / 3,000 runs';
+ $('mcResult').innerHTML=forecastMatchup(pool[+$('mcPick0').value],pool[+$('mcPick1').value],n);
+ $('leaguePanel').querySelectorAll('.standing').forEach((button,i)=>{
+  const wins=pool[i].credits[n];
+  button.querySelector('strong').innerHTML=mcPercent(wins,n);
+  button.querySelector('i').style.width=100*wins/n+'%';
+ });
+ $('mcReplay').textContent=mcTimer!==null?'Ⅱ Pause':n===3000?'▶ Replay':'▶ Resume';
+}
+function replayForecast(){
+ let n=+$('mcSeek').value;
+ if(mcTimer!==null){stopReplay();updateForecast(n);return}
+ if(n===3000)n=1;
+ mcTimer=setInterval(()=>{
+  n=Math.min(3000,n+(n<100?5:n<500?25:50));
+  if(n===3000)stopReplay();
+  updateForecast(n);
+ },90);
+ updateForecast(n);
 }
 // Ocean league. Only public first names, ordered puzzle dates and verified scores.
 const stages=[
@@ -1709,6 +1827,7 @@ function leagueProfile(q,more){
 }
 let league,leaguePage='Dashboard',sourceSnapshot,rankBy='power',season='',returnTo;
 function leagueView(){
+ stopReplay();
  if(sourceSnapshot!==data){
   league=buildLeague(players,today);sourceSnapshot=data;
   showQuestions();
@@ -1763,11 +1882,10 @@ function leagueView(){
   body=healthMarkup();
  }else if(leaguePage==='Odds'){
   title='Weekly championship odds';
-  info='Through Sunday · 3,000 simulations using the last 28 days of scores and participation. Ties split credit. Unposted scores today are still possible. Early estimates are especially uncertain.';
+  info='Through Sunday · 3,000 simulations using the last 28 days of scores and participation. Tied champions split credit. Unposted scores today are still possible. Early estimates are especially uncertain.';
   const odds=league.odds??=weeklyOdds(league,today,data.monday);
-  const pct=n=>n>0&&n<.05?'&lt;0.1':n<100&&n>99.95?'&gt;99.9':fmt(n);
-  body=odds.map(o=>row(o.q,0,o.score.toLocaleString()+' pts this week',pct(o.wins/30)+'%',o.samples.length+' samples',o.wins/30)).join('');
-  if(body)body+='<details><summary>How it works</summary><p>Only swimmers with a score in the past 28 days enter the simulation. Each unplayed day draws a participation chance from completed days since debut, adding one play and one miss to temper small samples. When a swimmer plays, the model draws one of their recent scores. It assumes independent results and cannot anticipate new players or late corrections.</p></details>';
+  body=odds.map(o=>row(o.q,0,o.score.toLocaleString()+' pts this week',mcPercent(o.wins,3000),o.samples.length+' samples',o.wins/30)).join('');
+  if(body)body=forecastPanel(odds)+body+'<details><summary>How it works</summary><p>Only swimmers with a score in the past 28 days enter the simulation. Each unplayed day draws a participation chance from completed days since debut, adding one play and one miss to temper small samples. When a swimmer plays, the model draws one of their recent scores. It assumes independent results and cannot anticipate new players or late corrections.</p></details>';
  }else if(leaguePage==='Seasons'){
   const current=termOn(today);
   const terms=calendar.filter(t=>seasons.has(t.start)||t===current).reverse();
@@ -1791,7 +1909,15 @@ $('leagueNav').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  leaguePage=b.textContent;draw();
 };
+$('leaguePanel').oninput=e=>{
+ if(e.target.id==='mcSeek'){stopReplay();updateForecast(+e.target.value)}
+};
 $('leaguePanel').onchange=e=>{
+ if(e.target.id==='mcPick0'||e.target.id==='mcPick1'){
+  const other=$(e.target.id==='mcPick0'?'mcPick1':'mcPick0');
+  if(other.value===e.target.value)other.value=(+other.value+1)%league.odds.length;
+  updateForecast(+$('mcSeek').value);return;
+ }
  const {id,value}=e.target;
  if(id==='seasonPick')season=value;
  else if(id==='awardWeek')awardWeek=value;
@@ -1800,6 +1926,7 @@ $('leaguePanel').onchange=e=>{
 };
 $('leaguePanel').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.id==='mcReplay'){replayForecast();return}
  if(b.id==='inspectLog'){$('openAudit').click();return}
  if(b.id==='reloadHealth'){loadHealth();return}
  if(b.id==='scoreExport'){exportScores();return}
