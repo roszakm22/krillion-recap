@@ -1167,6 +1167,9 @@ body:has(dialog[open]){overflow:hidden}
 #mcReplay{background:#55e8df;color:#041c2e;padding:10px 14px}
 #mcSeek{display:block;width:100%;height:30px;margin:5px 0;accent-color:#5af6e5}
 .mcDone{padding:16px;color:#cdeaff;text-align:center}
+.mcOverlay{margin:10px 0 14px}.mcOverlay button{font-size:13px;padding:9px 10px}
+.mcExampleText{font:13px/1.6 monospace;color:#9acada;text-align:center;margin:8px auto;padding:8px;border-block:1px solid #25546a}
+.mcExampleText b{color:#edfbff}
 #forecast [hidden]{display:none}
 #mcModes{margin:12px 0 20px;display:grid;grid-template-columns:1fr 1fr}
 #mcModes button{padding:10px 3px;font-size:14px}
@@ -1470,29 +1473,87 @@ function buildLeague(players,today){
  }
  return {people,games,seasons,weeks};
 }
-// Seeded resampling keeps the forecast stable between refreshes with identical data.
+// Only totals obtainable with seven answers can enter a simulated day.
+const forecastScores=(()=>{
+ let totals=new Set([0]);
+ for(let i=0;i<7;i++)totals=new Set([...totals].flatMap(v=>[0,10,15,30,60,85,100].map(p=>v+p)));
+ const valid=[...totals].sort((a,b)=>a-b);
+ return Array.from({length:141},(_,i)=>valid.reduce((a,b)=>Math.abs(b-5*i)<Math.abs(a-5*i)?b:a));
+})();
+function prepareForecast(pool,today){
+ // A ten-day half-life applies to recent form and attendance.
+ const weight=d=>2**(-days(today,d)/10);
+ const shifts=new Map();
+ for(const o of pool){
+  const played=new Set(o.recent.map(g=>g[0]));
+  let attended=1,possible=2;
+  for(let i=1;i<=Math.min(27,days(today,o.q.games[0][0]));i++){
+   const d=shiftDay(today,-i),w=weight(d);
+   possible+=w;
+   if(played.has(d))attended+=w;
+  }
+  o.chance=attended/possible;
+  o.mass=sum(o.recent.map(g=>weight(g[0])));
+  const mean=sum(o.recent.map(([d,v])=>weight(d)*v))/o.mass;
+  // Compare each swimmer to their own baseline to reduce attendance bias.
+  for(const [d,v] of o.recent){
+   if(!shifts.has(d))shifts.set(d,{total:0,count:0});
+   if(o.recent.length<2)continue;
+   const a=shifts.get(d);
+   a.total+=v-mean;a.count++;
+  }
+ }
+ for(const [d,a] of shifts)shifts.set(d,a.total/(a.count+5));
+ const past=[...shifts].filter(([d])=>d<today);
+ const center=past.length?avg(past.map(([,v])=>v)):0;
+ for(const [d,v] of shifts)shifts.set(d,v-center);
+ let squared=0,mass=0;
+ for(const o of pool){
+  o.form=sum(o.recent.map(([d,v])=>weight(d)*(v-shifts.get(d))))/o.mass;
+  o.squared=sum(o.recent.map(([d,v])=>weight(d)*(v-shifts.get(d)-o.form)**2));
+  o.df=Math.max(0,o.mass-sum(o.recent.map(([d])=>weight(d)**2))/o.mass);
+  squared+=o.squared;mass+=o.df;
+ }
+ // Four prior observations keep a short history from implying zero uncertainty.
+ const variance=(squared+4*60**2)/(mass+4);
+ const group=sum(pool.map(o=>o.form*o.mass))/sum(pool.map(o=>o.mass));
+ for(const o of pool){
+  o.form=(o.form*o.mass+group)/(o.mass+1);
+  o.spread=Math.sqrt((o.squared+4*variance)/(o.df+4));
+ }
+ return {current:shifts.get(today)??null,past:past.length?past.map(([d])=>shifts.get(d)):[0]};
+}
+// Seeded sampling keeps the forecast stable between refreshes with identical data.
 function weeklyOdds(league,today,monday){
  let seed=314159;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const pool=league.people.filter(q=>q.games.length&&days(today,q.previous)<28).sort((a,b)=>a.label.localeCompare(b.label)).map(q=>{
-  const recent=q.games.filter(g=>days(today,g[0])<28),complete=recent.filter(g=>g[0]<today);
+  const recent=q.games.filter(g=>days(today,g[0])<28);
   const played=q.previous===today;
   return {q,score:league.weeks.get(monday)?.get(q.id)??0,samples:recent.map(g=>g[1]),wins:0,
-   remaining:6-days(today,monday)+(played?0:1),chance:(complete.length+1)/(Math.min(27,days(today,recent[0][0]))+2)};
+   recent,remaining:6-days(today,monday)+(played?0:1)};
  });
  if(pool.length<2)return [];
- const horizon=7-days(today,monday);
+ const horizon=7-days(today,monday),difficulty=prepareForecast(pool,today);
+ const daily=new Float64Array(horizon+1);
+ const normal=()=>Math.sqrt(-2*Math.log(1-random()))*Math.cos(2*Math.PI*random());
  for(const o of pool){
   o.paths=Array.from({length:horizon+1},()=>new Float64Array(3000));
   o.credits=new Float64Array(3001);
  }
  for(let i=0;i<3000;i++){
+  for(let j=1;j<=horizon;j++){
+   daily[j]=j===1&&difficulty.current!==null?difficulty.current:difficulty.past[Math.floor(random()*difficulty.past.length)];
+  }
   let best=-1,ties=0;
   for(const q of pool){
    let v=q.score;
    q.paths[0][i]=v;
    for(let j=1;j<=horizon;j++){
-    if(j>horizon-q.remaining&&random()<q.chance)v+=q.samples[Math.floor(random()*q.samples.length)];
+    if(j>horizon-q.remaining&&random()<q.chance){
+     const score=q.form+daily[j]+q.spread*normal();
+     v+=forecastScores[Math.max(0,Math.min(140,Math.round(score/5)))];
+    }
     q.paths[j][i]=v;
    }
    q.sim=v;
@@ -1541,7 +1602,7 @@ function fanCurve(s,j,x,y,reverse=false){
  }
  return d;
 }
-function fanChart(pool,fans,focus=-1,duel=false){
+function fanChart(pool,fans,focus=-1,duel=false,run=-1){
  const start=pool.some(o=>o.remaining===o.paths.length-1)?0:1;
  const series=fans.map(s=>[s[0],...s.slice(1+start)]);
  const last=series[0].length-1;
@@ -1561,14 +1622,28 @@ function fanChart(pool,fans,focus=-1,duel=false){
   const s=series[k],highlight=duel||k===focus;
   svg+='<g fill="currentColor" style="color:'+mcColor(k)+'" opacity="'+(highlight?1:focus<0 ? .85 : .16)+'">';
   if(highlight)for(const j of [0,1])svg+='<path data-curve="'+k+'-'+j+'" opacity="'+(j ? .22 : .12)+'" d="'+fanCurve(s,j,x,y)+fanCurve(s,4-j,x,y,true)+'Z"/>';
+  if(run>=0&&(focus<0||highlight)){
+   const path=pool[k].paths.map(v=>Array(5).fill(v[run]));
+   svg+='<path class="mcExample" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round" d="'+fanCurve([path[0],...path.slice(1+start)],2,x,y)+'"/>';
+   svg+='<circle cx="'+x(last)+'" cy="'+y(path.at(-1)[2])+'" r="4" stroke="#041627"/>';
+  }
   svg+='<path data-curve="'+k+'-2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="'+(highlight?3:1.8)+'" '+(duel&&k?'stroke-dasharray="7 5"':'')+' d="'+fanCurve(s,2,x,y)+'"><title>'+pool[k].q.label+' · '+s.at(-1)[2]+' pts</title></path></g>';
  }
  return svg+'</svg>';
 }
+function runExample(pool,n,focus=-1){
+ if(!mcShowRun)return '';
+ const scores=pool.map(o=>o.paths.at(-1)[n-1]);
+ const best=Math.max(...scores);
+ const leaders=pool.filter((o,i)=>scores[i]===best);
+ const label=pool.length===2||focus>=0?pool.map((o,i)=>focus<0||focus===i?o.q.label+' '+scores[i].toLocaleString():'').filter(Boolean).join(' · '):
+  (leaders.length===1?leaders[0].q.label+' leads':leaders.length+' tied')+' · '+best.toLocaleString();
+ return '<div class="mcExampleText">Run #'+n.toLocaleString('en-US')+' · Sunday pts<br><b>'+label+'</b></div>';
+}
 function fieldForecast(pool,n,focus){
  const fans=pool.map(o=>fanStats(o,n));
  const final=focus>=0?fans[focus].at(-1):null;
- return '<div class="mcCaption">Projected weekly points</div>'+fanChart(pool,fans,focus)+
+ return '<div class="mcCaption">Projected weekly points</div>'+fanChart(pool,fans,focus,false,mcShowRun?n-1:-1)+runExample(pool,n,focus)+
   '<div class="mcSummary">'+(final?'<b style="color:'+mcColor(focus)+'">'+pool[focus].q.label+' · '+final[2]+' pts</b> · 80% range '+final[0]+'–'+final[4]:'Tap a swimmer below to see their range. Tap again to show everyone.')+'</div>';
 }
 function fieldKeys(pool){
@@ -1583,21 +1658,22 @@ function forecastMatchup(a,b,n){
  const side=(o,k)=>'<div class="mc'+k+'"><strong>'+mcPercent(result[k*2],n)+'</strong><small>'+o.score.toLocaleString()+' pts now</small></div>';
  return '<div class="mcSides">'+side(a,0)+'<small>Tie<br>'+mcPercent(result[1],n)+'</small>'+side(b,1)+'</div>'+
   '<div class="mcSplit">'+result.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+['#52f6ec','#8097af','#ffb764'][i]+'"></i>').join('')+'</div>'+
-  '<div class="mcCaption">Projected weekly points</div>'+fanChart([a,b],fans,-1,true)+
+  '<div class="mcCaption">Projected weekly points</div>'+fanChart([a,b],fans,-1,true,mcShowRun?n-1:-1)+runExample([a,b],n)+
   '<div class="mcLegend">'+[a,b].map((o,i)=>'<span class="mc'+i+'">'+(i?'┄ ':'━ ')+o.q.label+' · '+fans[i].at(-1)[2].toLocaleString()+'</span>').join('')+'</div>';
 }
-let mcAll=true,mcFocus=-1;
+let mcAll=true,mcFocus=-1,mcShowRun=false;
 function forecastPanel(pool){
- mcAll=true;mcFocus=-1;
+ mcAll=true;mcFocus=-1;mcShowRun=false;
  const select=i=>'<select id="mcPick'+i+'" aria-label="Swimmer '+(i+1)+'">'+pool.map((o,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+o.q.label+'</option>').join('')+'</select>';
  return '<div id="forecast"><div class="mcCaption">Monte Carlo &nbsp; // &nbsp; Sunday forecast</div>'+
   '<div id="mcModes" class="choice"><button id="mcAll" aria-pressed="true">All Players</button><button id="mcDuel" aria-pressed="false">Head-to-head</button></div>'+
   '<div id="mcPair" hidden><small>Who finishes Sunday with more points?</small><div class="mcSides">'+select(0)+'<small>VS</small>'+select(1)+'</div></div>'+
+  '<div class="choice mcOverlay"><button id="mcShow" aria-pressed="false">Show individual run</button><button id="mcPrev" aria-label="Previous simulation" hidden>←</button><button id="mcNext" aria-label="Next simulation" hidden>→</button></div>'+
   '<div id="mcResult">'+fieldForecast(pool,3000,-1)+'</div>'+
-  '<small>Lines show median totals. Inner bands cover the middle 50% of outcomes, outer bands 80%. Today can still change for anyone without a score.</small>'+
+  '<small>Main lines show medians. Dotted paths show the selected run. Inner bands cover the middle 50% of outcomes, outer bands 80%. Today can still change for anyone without a score.</small>'+
   '<div class="mcPlay"><button id="mcReplay">▶ Replay</button><label for="mcSeek" id="mcCount">3,000 / 3,000 runs</label></div>'+
   '<input id="mcSeek" type="range" min="1" max="3000" value="3000" aria-label="Simulations included">'+
-  '<small>Replay or drag to see how projections and title odds settle as more runs are included.</small>'+fieldKeys(pool)+'</div>'+
+  '<small>Drag to a run or replay in batches. Odds use all runs up to that point. Medians can stay flat even as individual results change.</small>'+fieldKeys(pool)+'</div>'+
   '<div class="mcCaption">Championship odds · Full field</div>';
 }
 let mcTimer=null;
@@ -1632,6 +1708,7 @@ function forecastMode(all){
 function updateForecast(n){
  const pool=league.odds;
  $('mcSeek').value=n;
+ if(mcShowRun){$('mcPrev').disabled=n===1;$('mcNext').disabled=n===3000}
  $('mcCount').textContent=n.toLocaleString('en-US')+' / 3,000 runs';
  renderForecast(n);
  $('leaguePanel').querySelectorAll('.standing').forEach((button,i)=>{
@@ -1950,7 +2027,7 @@ function leagueView(){
   info='Through Sunday · 3,000 simulations using the last 28 days of scores and participation. Tied champions split credit. Unposted scores today are still possible. Early estimates are especially uncertain.';
   const odds=league.odds??=weeklyOdds(league,today,data.monday);
   body=odds.map(o=>row(o.q,0,o.score.toLocaleString()+' pts this week',mcPercent(o.wins,3000),o.samples.length+' samples',o.wins/30)).join('');
-  if(body)body=forecastPanel(odds)+body+'<details><summary>How it works</summary><p>Only swimmers with a score in the past 28 days enter the simulation. Each unplayed day draws a participation chance from completed days since debut, adding one play and one miss to temper small samples. When a swimmer plays, the model draws one of their recent scores. It assumes independent results and cannot anticipate new players or late corrections.</p></details>';
+  if(body)body=forecastPanel(odds)+body+'<details><summary>How it works</summary><p>Only swimmers with a score in the past 28 days enter the simulation. Recent scores and attendance get twice the weight of results ten days older. Attendance uses completed days since debut within that window, plus one play and one miss. Each future puzzle draws a shared difficulty adjustment from past group results relative to personal averages. Today uses available submissions. Each swimmer’s score varies around their adjusted form, with a normal draw rounded to a possible seven-answer total. Short histories lean toward group averages and variability. These estimates are experimental. Replay uses the same 3,000 runs until the inputs change.</p></details>';
  }else if(leaguePage==='Seasons'){
   const current=termOn(today);
   const terms=calendar.filter(t=>seasons.has(t.start)||t===current).reverse();
@@ -1997,6 +2074,17 @@ $('leaguePanel').onclick=e=>{
   mcFocus=mcFocus===k?-1:k;
   $('mcKeys').querySelectorAll('button').forEach((key,i)=>key.setAttribute('aria-pressed',String(i===mcFocus)));
   renderForecast(+$('mcSeek').value);return;
+ }
+ if(b.id==='mcShow'){
+  mcShowRun=!mcShowRun;
+  b.setAttribute('aria-pressed',String(mcShowRun));
+  b.textContent=mcShowRun?'Hide individual run':'Show individual run';
+  $('mcPrev').hidden=$('mcNext').hidden=!mcShowRun;
+  updateForecast(+$('mcSeek').value);return;
+ }
+ if(b.id==='mcPrev'||b.id==='mcNext'){
+  stopReplay();
+  updateForecast(Math.max(1,Math.min(3000,+$('mcSeek').value+(b.id==='mcNext'?1:-1))));return;
  }
  if(b.id==='mcReplay'){replayForecast();return}
  if(b.id==='inspectLog'){$('openAudit').click();return}
