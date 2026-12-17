@@ -828,7 +828,8 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 #depths .row:last-child{margin-top:14px}
 #clock{width:100%;margin:14px 0}
 #pool{perspective:900px;background:#061629;padding:6px 0;margin-bottom:10px;border-radius:8px;overflow:hidden}
-.lane{display:grid;width:100%;grid-template-columns:minmax(68px,13%) 1fr minmax(49px,9%);align-items:center;padding:0 6px;border:0;border-radius:0;background:transparent;color:#def7ff;text-align:right;font:600 13px monospace;height:31px}
+.lane{display:grid;width:100%;grid-template-columns:minmax(88px,15%) 1fr minmax(49px,9%);align-items:center;padding:0 6px;border:0;border-radius:0;background:transparent;color:#def7ff;text-align:right;font:600 13px monospace;height:31px}
+.lane .place{display:inline-block;width:2.2em;color:var(--ink);font-weight:700}
 .lane:hover,.lane:focus-visible{background:#204c60;outline-offset:-2px}
 .lane b{text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 .water{position:relative;height:100%;margin:0 6px;border-right:3px dashed #fff9;background:repeating-linear-gradient(90deg,#acefff20 0 1px,transparent 1px 10%),linear-gradient(#06405f,#086081 56%,#064969);transform:skewX(-8deg)}
@@ -1058,7 +1059,7 @@ if (playIntro()) {
 </section>
 <section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
 <input type="range" id="clock" aria-label="Race timeline" min="0" step="0.01">
-<div id="pool"></div><small>Distance shows cumulative points against the leading final total. Tap a lane for stats.</small></section>
+<div id="pool"></div><small>Lanes move with the standings. Tied swimmers share a rank. Tap a lane for stats.</small></section>
 <section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
 <div id="tank"></div><div class="legend" id="scale"></div><small>Tap a krill for stats. Status shows today’s activity.</small></section>
 </div>
@@ -1450,31 +1451,66 @@ function mountOcean(){
   const entries=lanes.map(p=>{
    const lane=document.createElement('button');
    lane.className='lane';lane.dataset.id=p.id;
-   const place=1+lanes.filter(q=>q.total>p.total).length;
-   lane.style.setProperty('--ink',['#ffce58','#d4e4ed','#ff9565'][place-1]||'#50e7df');
-   lane.innerHTML='<b>'+p.label+'</b><span class="water"><i class="wake"></i><svg class="racer" viewBox="0 0 30 22" shape-rendering="crispEdges"><path fill="#baffff" d="M0 9h6v2H0zm2 6h9v2H2z"/><path fill="var(--ink)" d="M5 12h5V9h10V6h7v7h-6v2H5z"/><path fill="#031527" d="M24 9h4v2h-4z"/><path class="stroke" fill="#ffe6c2" d="M16 10V4h7v3h-4v3z"/></svg></span><strong style="color:var(--ink)"></strong>';
+   lane.innerHTML='<b><span class="place"></span>'+p.label+'</b><span class="water"><i class="wake"></i><svg class="racer" viewBox="0 0 30 22" shape-rendering="crispEdges"><path fill="#baffff" d="M0 9h6v2H0zm2 6h9v2H2z"/><path fill="var(--ink)" d="M5 12h5V9h10V6h7v7h-6v2H5z"/><path fill="#031527" d="M24 9h4v2h-4z"/><path class="stroke" fill="#ffe6c2" d="M16 10V4h7v3h-4v3z"/></svg></span><strong style="color:var(--ink)"></strong>';
    pool.append(lane);
    const totals=[0],scores=new Map(p.games.map(g=>[g[2],g[1]]));
    for(const id of ids)totals.push(totals.at(-1)+(scores.get(id)||0));
-   return {lane,totals,p};
+   return {lane,totals,p,place:lane.querySelector('.place'),points:lane.querySelector('strong'),
+    wake:lane.querySelector('.wake'),sprite:lane.querySelector('svg')};
   });
   clock.max=ids.length;clock.value=ids.length;
   clock.disabled=$('replay').disabled=!ids.length;
-  function paint(){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function paint(reset=false){
    const v=+clock.value,k=Math.floor(v);
    $('lap').textContent=(ids.length?(v?'Through #'+ids[Math.ceil(v)-1]:'At the blocks')+' · ':'')+tabs[range].textContent+' · '+entries.length+' swimmers';
-   for(const {lane,totals,p} of entries){
-    const val=Math.round(totals[k]+((totals[k+1]??totals[k])-totals[k])*(v-k)),x=val/high;
-    lane.querySelector('strong').textContent=val;
-    lane.querySelector('.wake').style.width=x*100+'%';
-    lane.querySelector('svg').style.left='calc('+x*100+'% - '+x*30+'px)';
-    lane.title=p.label+' · '+val+' points';
+   for(const e of entries){
+    const a=e.totals[k],b=e.totals[k+1]??a;
+    e.val=Math.round(a+(b-a)*(v-k));
    }
+   // Keep the previous lane order on ties. At the blocks seed by the first puzzle.
+   const before=entries.slice();
+   entries.sort((a,b)=>reset?b.totals[1]-a.totals[1]||a.p.label.localeCompare(b.p.label):b.val-a.val);
+   if(reset||entries.some((e,i)=>before[i]!==e)){
+    const glide=!reset&&!reduced.matches&&typeof pool.animate==='function';
+    // Measure in-flight positions before retargeting a second overtake.
+    const tops=glide?entries.map(e=>e.lane.getBoundingClientRect().top):[];
+    const focused=document.activeElement;
+    for(const [i,e] of entries.entries()){
+     e.slide?.cancel();
+     if(pool.children[i]!==e.lane)pool.insertBefore(e.lane,pool.children[i]);
+    }
+    if(focused?.parentNode===pool&&document.activeElement!==focused)focused.focus({preventScroll:true});
+    if(glide){
+     const dest=entries.map(e=>e.lane.getBoundingClientRect().top);
+     entries.forEach((e,i)=>{
+      const dy=tops[i]-dest[i];
+      if(Math.abs(dy)>.5)e.slide=e.lane.animate([
+       {transform:'translateY('+dy+'px)'},{transform:'translateY(0px)'}
+      ],{duration:280,easing:'cubic-bezier(.2,.7,.3,1)'});
+     });
+    }
+   }
+   let rank=0;
+   entries.forEach(({lane,p,val,points,wake,sprite,place},i)=>{
+    if(!i||val!==entries[i-1].val)rank=i+1;
+    const x=val/high,number=v?'#'+rank:'—';
+    if(place.textContent!==number){
+     place.textContent=number;
+     lane.style.setProperty('--ink',v&&rank<=3?['#ffce58','#d4e4ed','#ff9565'][rank-1]:'#50e7df');
+     lane.style.zIndex=entries.length-rank+1;
+    }
+    points.textContent=val;
+    wake.style.width=x*100+'%';
+    sprite.style.left='calc('+x*100+'% - '+x*30+'px)';
+    lane.title=number+' · '+p.label+' · '+val+' points';
+   });
   }
-  clock.oninput=()=>{stop();paint()};
+  clock.oninput=()=>{stop();paint(!+clock.value)};
   $('replay').onclick=()=>{
    if(frame){stop();$('replay').textContent='▶ Resume';return}
    if(+clock.value>=ids.length)clock.value=0;
+   if(!+clock.value)paint(true);
    const initial=+clock.value,start=performance.now();
    pool.classList.add('running');$('replay').textContent='Ⅱ Pause';
    function tick(now){
