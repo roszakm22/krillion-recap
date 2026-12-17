@@ -1167,6 +1167,15 @@ body:has(dialog[open]){overflow:hidden}
 #mcReplay{background:#55e8df;color:#041c2e;padding:10px 14px}
 #mcSeek{display:block;width:100%;height:30px;margin:5px 0;accent-color:#5af6e5}
 .mcDone{padding:16px;color:#cdeaff;text-align:center}
+#forecast [hidden]{display:none}
+#mcModes{margin:12px 0 20px;display:grid;grid-template-columns:1fr 1fr}
+#mcModes button{padding:10px 3px;font-size:14px}
+#mcKeys{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 0}
+#mcKeys button{font:600 13px system-ui;color:var(--ink);padding:8px 10px;border-radius:18px;background:#0d2637;border:1px solid #294457}
+#mcKeys button:before{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%;margin-right:6px}
+#mcKeys button[aria-pressed=true]{background:var(--ink);color:#041727;border-color:var(--ink)}
+.mcSummary{text-align:center;color:#b4d2e2;font:13px/1.5 monospace;min-height:40px;margin:6px auto}
+@media(prefers-reduced-motion:no-preference){#forecast~.standing i{transition:width .1s linear}}
 </style>
 <div id="diveIntro" aria-hidden="true">
   <div class="oceanCurtain">
@@ -1511,31 +1520,59 @@ function fanStats(o,n){
   return [.1,.25,.5,.75,.9].map(p=>sorted[Math.round((n-1)*p)]);
  });
 }
-function fanChart(a,b,first,second){
- const start=a.remaining===first.length-1||b.remaining===first.length-1?0:1;
- const series=[first,second].map(s=>[s[0],...s.slice(1+start)]);
+function mcColor(k){
+ return ['#52f6ec','#ffb764','#ba97ff','#ff789f','#77baff','#c6ed6d'][k]||'hsl('+Math.round(k*137.508%360)+' 86% '+(k%2?74:62)+'%)';
+}
+// Keep the control points ordered across quantiles and within each day's endpoints.
+function fanCurve(s,j,x,y,reverse=false){
+ const v=s.map(p=>p[j]);
+ const slope=v.map((p,i)=>{
+  if(!i||i===v.length-1)return 0;
+  // Use the same tangent on both sides and keep adjacent bands from crossing.
+  return Math.min(...s[i].map((q,k)=>Math.min(q-s[i-1][k],s[i+1][k]-q)+3*Math.abs(p-q)));
+ });
+ const point=(i,value)=>x(i).toFixed(2)+' '+y(value).toFixed(2);
+ const dir=reverse?-1:1;
+ let i=reverse?v.length-1:0,d=(reverse?'L':'M')+point(i,v[i]);
+ for(;i+dir>=0&&i+dir<v.length;i+=dir){
+  const k=i+dir;
+  const control=(t,sign)=>point(t+sign/3,v[t]+sign*slope[t]/3);
+  d+='C'+control(i,dir)+' '+control(k,-dir)+' '+point(k,v[k]);
+ }
+ return d;
+}
+function fanChart(pool,fans,focus=-1,duel=false){
+ const start=pool.some(o=>o.remaining===o.paths.length-1)?0:1;
+ const series=fans.map(s=>[s[0],...s.slice(1+start)]);
  const last=series[0].length-1;
- if(!last)return '<div class="mcDone">Both Sunday scores are in. Final totals are fixed.</div>';
- const W=400,H=222,x=i=>46+330*i/last;
- const top=Math.max(...series.flat().map(v=>v[4])),bottom=Math.min(a.score,b.score);
+ if(!last)return '<div class="mcDone">Sunday scores are in. Final totals are fixed.</div>';
+ const x=i=>46+330*i/last;
+ const top=Math.max(...pool.map(o=>o.maxFinal??=Math.max(...o.paths.at(-1)))),bottom=Math.min(...pool.map(o=>o.score));
  const step=Math.max(25,Math.ceil((top-bottom)/100)*25),base=Math.floor(bottom/step)*step;
  const ceiling=Math.max(base+step*2,Math.ceil(top/step)*step);
  const y=v=>184-158*(v-base)/(ceiling-base);
- let svg='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Projected weekly points through Sunday. Shading shows the middle 80 and 50 percent of simulations.">';
+ let svg='<svg viewBox="0 0 400 222" role="img" aria-label="Projected weekly points through Sunday. Each line is a swimmer’s median.">';
  for(let v=base;v<=ceiling;v+=step)svg+='<path stroke="#234459" d="M42 '+y(v)+'H380"/><text x="36" y="'+(y(v)+4)+'" text-anchor="end">'+v+'</text>';
  for(let i=0;i<=last;i++){
-  const label=i===0?'Now':['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][7-last+i-1];
+  const label=i===0?'Now':['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][6-last+i];
   svg+='<path stroke="#234459" stroke-dasharray="2 5" d="M'+x(i)+' 18V185"/><text x="'+x(i)+'" y="207" text-anchor="middle">'+label+'</text>';
  }
- series.forEach((s,k)=>{
-  const line=j=>s.map((p,i)=>x(i)+','+y(p[j]));
-  svg+='<g fill="currentColor" class="mc'+k+'">';
-  for(const j of [0,1])svg+='<polygon opacity="'+(j ? .22 : .12)+'" points="'+line(j).concat(line(4-j).reverse()).join(' ')+'"/>';
-  svg+='<polyline fill="none" stroke="currentColor" stroke-width="3" '+(k?'stroke-dasharray="7 4"':'')+' points="'+line(2).join(' ')+'"/>';
-  s.forEach((p,i)=>svg+='<circle cx="'+x(i)+'" cy="'+y(p[2])+'" r="3.7" stroke="#061727"><title>'+p[2]+' pts · 80% range '+p[0]+'–'+p[4]+'</title></circle>');
-  svg+='</g>';
- });
+ for(const k of series.map((_,i)=>i).sort((a,b)=>Number(a===focus)-Number(b===focus))){
+  const s=series[k],highlight=duel||k===focus;
+  svg+='<g fill="currentColor" style="color:'+mcColor(k)+'" opacity="'+(highlight?1:focus<0 ? .85 : .16)+'">';
+  if(highlight)for(const j of [0,1])svg+='<path data-curve="'+k+'-'+j+'" opacity="'+(j ? .22 : .12)+'" d="'+fanCurve(s,j,x,y)+fanCurve(s,4-j,x,y,true)+'Z"/>';
+  svg+='<path data-curve="'+k+'-2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="'+(highlight?3:1.8)+'" '+(duel&&k?'stroke-dasharray="7 5"':'')+' d="'+fanCurve(s,2,x,y)+'"><title>'+pool[k].q.label+' · '+s.at(-1)[2]+' pts</title></path></g>';
+ }
  return svg+'</svg>';
+}
+function fieldForecast(pool,n,focus){
+ const fans=pool.map(o=>fanStats(o,n));
+ const final=focus>=0?fans[focus].at(-1):null;
+ return '<div class="mcCaption">Projected weekly points</div>'+fanChart(pool,fans,focus)+
+  '<div class="mcSummary">'+(final?'<b style="color:'+mcColor(focus)+'">'+pool[focus].q.label+' · '+final[2]+' pts</b> · 80% range '+final[0]+'–'+final[4]:'Tap a swimmer below to see their range. Tap again to show everyone.')+'</div>';
+}
+function fieldKeys(pool){
+ return '<div id="mcKeys">'+pool.map((o,i)=>'<button data-swimmer="'+i+'" aria-pressed="false" style="--ink:'+mcColor(i)+'">'+o.q.label+'</button>').join('')+'</div>';
 }
 function mcPercent(v,n){
  const p=100*v/n;
@@ -1546,29 +1583,57 @@ function forecastMatchup(a,b,n){
  const side=(o,k)=>'<div class="mc'+k+'"><strong>'+mcPercent(result[k*2],n)+'</strong><small>'+o.score.toLocaleString()+' pts now</small></div>';
  return '<div class="mcSides">'+side(a,0)+'<small>Tie<br>'+mcPercent(result[1],n)+'</small>'+side(b,1)+'</div>'+
   '<div class="mcSplit">'+result.map((v,i)=>'<i style="width:'+100*v/n+'%;background:'+['#52f6ec','#8097af','#ffb764'][i]+'"></i>').join('')+'</div>'+
-  '<div class="mcCaption">Projected weekly points</div>'+fanChart(a,b,...fans)+
+  '<div class="mcCaption">Projected weekly points</div>'+fanChart([a,b],fans,-1,true)+
   '<div class="mcLegend">'+[a,b].map((o,i)=>'<span class="mc'+i+'">'+(i?'┄ ':'━ ')+o.q.label+' · '+fans[i].at(-1)[2].toLocaleString()+'</span>').join('')+'</div>';
 }
+let mcAll=true,mcFocus=-1;
 function forecastPanel(pool){
+ mcAll=true;mcFocus=-1;
  const select=i=>'<select id="mcPick'+i+'" aria-label="Swimmer '+(i+1)+'">'+pool.map((o,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+o.q.label+'</option>').join('')+'</select>';
- return '<div id="forecast"><div class="mcCaption">Monte Carlo &nbsp; // &nbsp; Head-to-head</div>'+
-  '<small>Who finishes Sunday with more points?</small><div class="mcSides">'+select(0)+'<small>VS</small>'+select(1)+'</div>'+
-  '<div id="mcResult">'+forecastMatchup(pool[0],pool[1],3000)+'</div>'+
+ return '<div id="forecast"><div class="mcCaption">Monte Carlo &nbsp; // &nbsp; Sunday forecast</div>'+
+  '<div id="mcModes" class="choice"><button id="mcAll" aria-pressed="true">All Players</button><button id="mcDuel" aria-pressed="false">Head-to-head</button></div>'+
+  '<div id="mcPair" hidden><small>Who finishes Sunday with more points?</small><div class="mcSides">'+select(0)+'<small>VS</small>'+select(1)+'</div></div>'+
+  '<div id="mcResult">'+fieldForecast(pool,3000,-1)+'</div>'+
   '<small>Lines show median totals. Inner bands cover the middle 50% of outcomes, outer bands 80%. Today can still change for anyone without a score.</small>'+
   '<div class="mcPlay"><button id="mcReplay">▶ Replay</button><label for="mcSeek" id="mcCount">3,000 / 3,000 runs</label></div>'+
   '<input id="mcSeek" type="range" min="1" max="3000" value="3000" aria-label="Simulations included">'+
-  '<small>Replay or drag to see how the matchup and title odds settle as more runs are included.</small></div>'+
+  '<small>Replay or drag to see how projections and title odds settle as more runs are included.</small>'+fieldKeys(pool)+'</div>'+
   '<div class="mcCaption">Championship odds · Full field</div>';
 }
 let mcTimer=null;
 function stopReplay(){
  if(mcTimer!==null){clearInterval(mcTimer);mcTimer=null}
 }
+function renderForecast(n){
+ const pool=league.odds,output=$('mcResult');
+ const smooth=mcTimer!==null&&typeof matchMedia==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const before=new Map();
+ if(smooth)output.querySelectorAll('[data-curve]').forEach(p=>before.set(p.dataset.curve,p.getAttribute('d')));
+ output.innerHTML=mcAll?fieldForecast(pool,n,mcFocus):forecastMatchup(pool[+$('mcPick0').value],pool[+$('mcPick1').value],n);
+ if(smooth)output.querySelectorAll('[data-curve]').forEach(p=>{
+  const from=before.get(p.dataset.curve),to=p.getAttribute('d');
+  if(!from||from===to)return;
+  const anim=document.createElementNS('http://www.w3.org/2000/svg','animate');
+  anim.setAttribute('attributeName','d');
+  anim.setAttribute('from',from);anim.setAttribute('to',to);
+  anim.setAttribute('dur','100ms');anim.setAttribute('begin','indefinite');
+  p.appendChild(anim);anim.beginElement?.();
+ });
+}
+function forecastMode(all){
+ mcAll=all;
+ $('mcAll').setAttribute('aria-pressed',String(all));
+ $('mcDuel').setAttribute('aria-pressed',String(!all));
+ $('mcPair').hidden=all;
+ $('mcKeys').hidden=!all;
+ $('mcResult').innerHTML='';
+ renderForecast(+$('mcSeek').value);
+}
 function updateForecast(n){
  const pool=league.odds;
  $('mcSeek').value=n;
  $('mcCount').textContent=n.toLocaleString('en-US')+' / 3,000 runs';
- $('mcResult').innerHTML=forecastMatchup(pool[+$('mcPick0').value],pool[+$('mcPick1').value],n);
+ renderForecast(n);
  $('leaguePanel').querySelectorAll('.standing').forEach((button,i)=>{
   const wins=pool[i].credits[n];
   button.querySelector('strong').innerHTML=mcPercent(wins,n);
@@ -1584,7 +1649,7 @@ function replayForecast(){
   n=Math.min(3000,n+(n<100?5:n<500?25:50));
   if(n===3000)stopReplay();
   updateForecast(n);
- },90);
+ },105);
  updateForecast(n);
 }
 // Ocean league. Only public first names, ordered puzzle dates and verified scores.
@@ -1926,6 +1991,13 @@ $('leaguePanel').onchange=e=>{
 };
 $('leaguePanel').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.id==='mcAll'||b.id==='mcDuel'){forecastMode(b.id==='mcAll');return}
+ if(b.dataset.swimmer!=null){
+  const k=+b.dataset.swimmer;
+  mcFocus=mcFocus===k?-1:k;
+  $('mcKeys').querySelectorAll('button').forEach((key,i)=>key.setAttribute('aria-pressed',String(i===mcFocus)));
+  renderForecast(+$('mcSeek').value);return;
+ }
  if(b.id==='mcReplay'){replayForecast();return}
  if(b.id==='inspectLog'){$('openAudit').click();return}
  if(b.id==='reloadHealth'){loadHealth();return}
