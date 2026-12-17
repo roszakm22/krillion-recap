@@ -1609,12 +1609,21 @@ function healthRows(events){
   const msg=event?.summary||'';
   const claimed=backupSlot&&event&&reminders.some(e=>day.format(e.occurred)===day.format(event.occurred)&&
    e.occurred<=event.occurred&&event.occurred-e.occurred<120000&&e.summary.includes('already claimed'));
-  const names=msg.split(String.fromCharCode(10)).find(line=>line.startsWith('DM sent ·'))?.split('·')[1]?.trim();
+  const failed=text=>/failed|timed out|unavailable|connection missing|invalid|incomplete|HTTP [45]/i.test(text);
+  function sentCount(text){
+   const names=text.split(String.fromCharCode(10)).find(line=>line.startsWith('DM sent ·'))?.split('·')[1]?.trim();
+   return names?(names.includes(',')?names.split(',').length+' DMs':'1 DM'):'';
+  }
+  const sent=sentCount(msg);
+  const earlier=backupSlot&&event&&primary&&day.format(primary.occurred)===day.format(event.occurred)?primary.summary:'';
   let label='Logged',tone='ice';
   if(!event){label='No report';tone='dim'}
-  else if(/failed|timed out|unavailable|connection missing|invalid|incomplete|HTTP [45]/i.test(msg)){label='Check audit';tone='alert'}
-  else if(names){label=(names.includes(',')?names.split(',').length+' DMs':'1 DM')+' accepted';tone='ok'}
-  else if(claimed){label='Duplicate blocked';tone='safe'}
+  else if(failed(msg)){label='Check audit';tone='alert'}
+  else if(sent){label=sent+' accepted';tone='ok'}
+  else if(earlier&&(claimed||/No DMs sent|DM loop skipped/.test(msg))&&sentCount(earlier)&&!failed(earlier)){
+   label=sentCount(earlier)+' sent earlier';tone='ok';
+  }
+  else if(claimed){label='Duplicate blocked';tone='ice'}
   else if(/No DMs sent|DM loop skipped/.test(msg))label='No DMs';
   else if(/Skipped|already claimed/i.test(msg))label='Skipped';
   else if(/players saved/.test(msg)){label='Synced';tone='ok'}

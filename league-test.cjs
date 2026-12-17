@@ -104,6 +104,16 @@ context.reports=[
  {source:'Reminders',occurred:1797529202341,summary:'DM loop skipped.\nNo DMs sent.'}
 ];
 const systemLog=evaluate('healthRows(reports)');
-assert.match(systemLog,/Reminders.*6 DMs accepted.*Backup check.*Duplicate blocked/);
+assert.match(systemLog,/Reminders.*6 DMs accepted.*channelLog ok"><div>Backup check.*6 DMs sent earlier/);
+const backupRow=()=>evaluate('healthRows(reports)').split('Backup check')[1].split('Group recap')[0];
+context.reports[0].occurred-=86400000;
+assert(!backupRow().includes('sent earlier'));
+context.reports[0].occurred+=86400000;
+context.reports[0].summary='DM sent · A';
+assert(backupRow().includes('1 DM sent earlier'));
+context.reports[0].summary+='\nDM failed · B';
+assert(!backupRow().includes('sent earlier'));
+context.reports[2].summary='DM failed · C';
+assert(backupRow().includes('Check audit'));
 assert(evaluate('reactor(3,4)').includes('75%'));
 assert(!evaluate('reactor(0,0)').includes('NaN'));
