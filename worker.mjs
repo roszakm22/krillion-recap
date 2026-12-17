@@ -871,6 +871,29 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 @media(max-width:550px){.lane{font-size:11px;height:34px;padding:0 3px}.water{margin:0 3px}#depths input{width:42%}}
 @media(prefers-reduced-motion:reduce){.running .stroke{animation:none}}
 
+#leagueNav,.choice{display:flex;gap:5px;flex-wrap:wrap}
+#leagueNav{margin:16px 0 10px}
+#leagueNav button{flex:1 0 auto;padding:10px 12px}
+#leagueNav [aria-pressed=true],.choice [aria-pressed=true]{color:#031e2b;background:#51e6d6}
+#leaguePanel p,#leaguePanel h3{margin:15px 0 10px}
+#leaguePanel h3{font-size:15px;color:#ffcd72}
+.standing{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;margin:7px 0;text-align:left;background:linear-gradient(105deg,#102f42,#091925);padding:13px 16px}
+.standing b,.standing strong{font-size:17px;color:#f0f9ff;overflow-wrap:anywhere}
+.standing strong,.standing .number{font:700 19px monospace;color:#50e3d7}
+.standing .number{font-size:15px;color:#a2bbcb}
+.standing span:last-child{text-align:right}
+.standing i{display:block;height:4px;background:linear-gradient(90deg,#18879d,#52fae6);margin-top:7px;border-radius:4px}
+.standing small,.cabinet small{display:block;margin-top:3px}
+.cabinet{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px}
+.cabinet div{padding:10px;border:1px solid #264255;border-radius:8px;font-size:13px}
+.cabinet .earned{background:linear-gradient(140deg,#443426,#102838);border-color:#a9854c;color:#ffdb8d}
+.cabinet .locked{color:#9ab3ca;filter:saturate(.35)}
+.heat{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin:8px 0}
+.heat span{aspect-ratio:1;border-radius:3px}
+#collectible,#leaguePanel details{margin:16px 0;padding:12px;background:#10283a;border-radius:9px;cursor:pointer}
+#collectible canvas{display:block;width:min(100%,320px);margin:14px auto}
+#saveCard{color:#51e6d6;display:block;text-align:center;padding:8px}
+@media(max-width:550px){#leagueNav{display:grid;grid-template-columns:repeat(3,1fr)}#leagueNav button{padding:10px 3px}.standing{grid-template-columns:29px minmax(0,1fr) auto;padding:10px 7px}.standing small,.cabinet small{font-size:11px}.standing strong,.standing b{font-size:15px}}
 body:has(dialog[open]){overflow:hidden}
 #profile{padding:0;width:min(585px,95vw);max-width:none;max-height:91dvh;overflow:auto;overscroll-behavior:contain;color:inherit;background:#0a1b2b;border:1px solid #305165;border-radius:18px;box-shadow:0 18px 90px #0009}
 #profile::backdrop{background:#010810c9;backdrop-filter:blur(5px)}
@@ -1035,6 +1058,9 @@ if (playIntro()) {
 <main>
 <header><b>${shrimp}KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
+<div id="leagueNav" role="group" aria-label="League views"><button>Dashboard</button><button>Rankings</button><button>Players</button><button>Records</button><button>Odds</button><button>Seasons</button></div>
+<section id="leaguePanel" hidden></section>
+<div id="homeBoard">
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
 <div class="row modes"><div><button id="oceanMode">Ocean</button> <button id="oldMode">Classic</button></div><button id="explore" aria-expanded="false">◇ The Trench</button></div>
@@ -1068,7 +1094,7 @@ if (playIntro()) {
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
 <div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player for all-time stats</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
 <div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
-</div><footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
+</div></div><footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
@@ -1177,7 +1203,233 @@ $('refresh').onclick=async()=>{
   button.disabled=false;
  }
 };
+// League calculations are rebuilt from the public score snapshot, including late posts.
+const badges=[
+ ['One in a Krillion','Score 450 or more','🦐'],
+ ['Dynasty','Win three puzzles in a row','👑'],
+ ['Rock Bottom','Finish last three puzzles in a row','⚓'],
+ ['Ice Cold','Win by 150 points or more','🧊'],
+ ['Untouchable','Win five completed weeks','🏆'],
+ ['Class Clown','Collect ten verified clown answers','🤡'],
+ ['Sniper','Score exactly 700','🎯'],
+ ['Hibernation','Miss seven full days after playing','🌙'],
+ ['Back from the Dead','Win after missing at least three days','⚡'],
+ ['Heartbreak','Finish second by five points','💔']
+];
+const shiftDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+const weekOf=d=>shiftDay(d,-((new Date(d).getUTCDay()+6)%7));
+function buildLeague(players,today){
+ const rounds=new Map(),months=new Map(),weeks=new Map();
+ const add=(periods,key,id,score)=>{
+  if(!periods.has(key))periods.set(key,new Map());
+  const board=periods.get(key);
+  board.set(id,(board.get(id)||0)+score);
+ };
+ const people=players.map(p=>{
+  const scores=p.games.map(g=>g[1]),mean=avg(scores);
+  const q={id:p.id,label:p.label,games:p.games,total:sum(scores),mean,best:scores.length?Math.max(...scores):null,
+   spread:scores.length>1?Math.sqrt(avg(scores.map(v=>(v-mean)**2))):null,
+   elo:1500,change:0,duels:0,wins:0,titles:0,margin:0,power:null,form:0,eligible:0,
+   winRun:0,lastRun:0,clowns:0,awards:new Map(),opponents:new Map()};
+  for(const [day,score,id,,clownPoints=0] of p.games){
+   if(!rounds.has(id))rounds.set(id,{id,day,field:[]});
+   rounds.get(id).field.push({q,score,clownPoints});
+   add(months,day.slice(0,7),p.id,score);
+   add(weeks,weekOf(day),p.id,score);
+  }
+  return q;
+ });
+ const earned=(q,i,d)=>{if(!q.awards.has(i))q.awards.set(i,d)};
+ const games=[...rounds.values()].sort((a,b)=>a.id-b.id);
+ for(const {id,day,field} of games){
+  field.sort((a,b)=>b.score-a.score);
+  const n=field.length,competitive=n>=2;
+  if(competitive&&days(today,day)<7)for(const q of people)if(q.games[0]?.[0]<=day)q.eligible++;
+  for(const a of field){
+   const {q,score}=a;
+   const won=competitive&&score===field[0].score;
+   const last=competitive&&score===field.at(-1).score&&!won;
+   const gap=q.previous?days(day,q.previous):0;
+   q.winRun=won?(gap===1?q.winRun:0)+1:0;
+   q.lastRun=last?(gap===1?q.lastRun:0)+1:0;
+   if(won){q.wins++;q.margin=Math.max(q.margin,score-field[1].score)}
+   q.clowns+=a.clownPoints/15;
+   if(score>=450)earned(q,0,day);
+   if(q.winRun>=3)earned(q,1,day);
+   if(q.lastRun>=3)earned(q,2,day);
+   if(won&&score-field[1].score>=150)earned(q,3,day);
+   if(q.clowns>=10)earned(q,5,day);
+   if(score===700)earned(q,6,day);
+   if(gap>=8)earned(q,7,shiftDay(q.previous,7));
+   if(won&&gap>=4)earned(q,8,day);
+   if(competitive&&score===field[1].score&&field[0].score-score===5)earned(q,9,day);
+   q.previous=day;
+   if(!competitive)continue;
+   let delta=0,points=0;
+   for(const b of field){
+    if(a===b)continue;
+    const result=score===b.score ? .5:score>b.score?1:0;
+    points+=result;
+    delta+=result-1/(1+10**((b.q.elo-q.elo)/400));
+    const opp=q.opponents.get(b.q.id)||{id:b.q.id,n:0,gap:0};
+    opp.n++;opp.gap+=Math.abs(score-b.score);q.opponents.set(opp.id,opp);
+   }
+   q.duels++;q.change=32*delta/(n-1);
+   if(days(today,day)<7)q.form+=points/(n-1);
+  }
+  // All opponents must use the same pre-puzzle ratings.
+  if(competitive)for(const a of field)a.q.elo+=a.q.change;
+ }
+ for(const [monday,board] of [...weeks].sort((a,b)=>a[0].localeCompare(b[0]))){
+  if(shiftDay(monday,7)>today||board.size<2)continue;
+  const top=Math.max(...board.values());
+  for(const [id,v] of board)if(v===top){
+   people[id].titles++;
+   if(people[id].titles===5)earned(people[id],4,shiftDay(monday,6));
+  }
+ }
+ for(const q of people){
+  if(q.previous&&days(today,q.previous)>=8)earned(q,7,shiftDay(q.previous,7));
+  if(q.eligible)q.power=100*q.form/q.eligible;
+  q.rival=[...q.opponents.values()].filter(o=>o.n>=3).sort((a,b)=>a.gap/a.n-b.gap/b.n||b.n-a.n||a.id-b.id)[0];
+ }
+ return {people,games,months,weeks};
+}
+// Seeded resampling keeps the forecast stable between refreshes with identical data.
+function weeklyOdds(league,today,monday){
+ let seed=314159;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const pool=league.people.filter(q=>q.games.length&&days(today,q.previous)<28).sort((a,b)=>a.label.localeCompare(b.label)).map(q=>{
+  const recent=q.games.filter(g=>days(today,g[0])<28),complete=recent.filter(g=>g[0]<today);
+  const played=q.previous===today;
+  return {q,score:league.weeks.get(monday)?.get(q.id)??0,samples:recent.map(g=>g[1]),wins:0,
+   remaining:6-days(today,monday)+(played?0:1),chance:(complete.length+1)/(Math.min(27,days(today,recent[0][0]))+2)};
+ });
+ if(pool.length<2)return [];
+ for(let i=0;i<3000;i++){
+  let best=-1,ties=0;
+  for(const q of pool){
+   let v=q.score;
+   for(let j=0;j<q.remaining;j++)if(random()<q.chance)v+=q.samples[Math.floor(random()*q.samples.length)];
+   q.sim=v;
+   if(v>best){best=v;ties=1}else if(v===best)ties++;
+  }
+  for(const q of pool)if(q.sim===best)q.wins+=1/ties;
+ }
+ return pool.sort((a,b)=>b.wins-a.wins||b.score-a.score);
+}
+function paintCard(c,q){
+ c.width=720;c.height=972;
+ const g=c.getContext('2d'),gold='#ffce70',aqua='#4ce9da',ink='#061526';
+ const box=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
+ const type=(s,x,y,size,color='#effaff',align='left',width=620)=>{
+  g.fillStyle=color;g.textAlign=align;g.font='bold '+size+'px monospace';g.fillText(String(s),x,y,width);
+ };
+ const grade=q.best>=450?gold:q.best>=351?'#c09aff':q.best>=251?'#ff8387':aqua;
+ box(0,0,720,972,ink);box(12,12,696,948,grade);box(17,17,686,938,ink);
+ const sea=g.createLinearGradient(0,109,0,490);
+ sea.addColorStop(0,'#126278');sea.addColorStop(1,'#071a32');box(34,109,652,382,sea);
+ for(let i=0;i<75;i++)box(34,110+i*5,652,1,'#00152344');
+ for(let i=0;i<50;i++)box(42+i*163%628,125+i*113%344,3+i%5,3+i%5,'#b2fff94a');
+ for(let i=1;i<=3;i++){g.beginPath();g.arc(360,295,64*i,0,Math.PI*2);g.strokeStyle='#72faf638';g.lineWidth=2;g.stroke()}
+ const sprite=['1111111.............','.......11...........','.........1..........','..222222222222......','..11111111101122....','..11..111110111022..','..11..1111101110112.','...1111111101110111.','.....1.1.1...000011.','.....1.1.1......011.','..............1111..','............2111....','...........211.11...','..........11....11..'];
+ sprite.forEach((line,y)=>[...line].forEach((v,x)=>{if(v!=='.')box(180+18*x,171+18*y,18,18,[ink,grade,'#fff1db'][+v])}));
+ type('KRILLION',42,76,40,grade);type('MSOE  /  SWIM & DIVE',675,71,21,aqua,'right');
+ type('CAREER  •  '+today,54,469,21,aqua);
+ type(q.label,45,575,70,'#fff','left',460);
+ type(q.duels?Math.round(q.elo):'—',666,566,50,grade,'right');type('ELO',666,597,20,grade,'right');
+ const values=[['POINTS',q.total.toLocaleString()],['AVERAGE',fmt(q.mean)],['BEST',q.best],['PLAYS',q.games.length],['WINS',q.wins],['BADGES',q.awards.size]];
+ values.forEach(([k,v],i)=>{const x=44+i%3*213,y=636+Math.floor(i/3)*111;
+  box(x,y,204,102,'#102c40');type(k,x+14,y+32,19,aqua);type(v,x+14,y+80,39,'#effaff','left',178)});
+ type('WEEKLY TITLES  '+q.titles,46,918,22,grade);type('S&D  /  DIVE LOG',666,918,20,'#93b4cd','right');
+}
+function leagueProfile(q,more){
+ if(!q?.games.length)return '';
+ const rival=q.rival,other=league.people[rival?.id];
+ let heat='';
+ for(let i=27;i>=0;i--){
+  const d=shiftDay(today,-i),g=q.games.find(a=>a[0]===d);
+  const tip=date(d)+' · '+(g?g[1]+' points':d<q.games[0][0]?'Before debut':i?'No score':'Pending');
+  heat+='<span role="img" aria-label="'+tip+'" title="'+tip+'" style="background:'+(g?['#587c9a','#3adcfb','#ff716e','#b596ff','#ffcc56'][[150,250,350,449,Infinity].findIndex(limit=>g[1]<=limit)]:d<q.games[0][0]?'#0a1724':'#254053')+'"></span>';
+ }
+ return '<h3>League stats</h3><div class="metrics">'+[['Elo',q.duels?Math.round(q.elo):'—'],['Power / 100',fmt(q.power)],['Weekly titles',q.titles],['Score SD',fmt(q.spread)],['Biggest win',q.margin?'+'+q.margin:'—'],['Clown answers',q.clowns],...more].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'+
+  '<h3>Last 28 days</h3><div class="heat">'+heat+'</div><small>Oldest to newest · Color by score tier · Dark squares have no score. Lower score SD means more consistent scores. Win margin averages the gap to second, including zero for ties. Field beaten averages the share of opponents you outscored on shared puzzles.</small>'+
+  '<h3>Trophy cabinet · '+q.awards.size+'/'+badges.length+'</h3><div class="cabinet">'+badges.map(([title,why,icon],i)=>'<div class="'+(q.awards.has(i)?'earned':'locked')+'"><b>'+icon+' '+title+'</b><small>'+why+'</small><small>'+(q.awards.has(i)?'Earned '+q.awards.get(i):'Locked')+'</small></div>').join('')+'</div>'+
+  '<small>Daily wins and last places need two players. Tied winners share credit. Late scores can change awards.</small>'+
+  '<details id="collectible"><summary>Player trading card</summary><canvas id="printCard" aria-label="Career trading card"></canvas><a id="saveCard" download="Krillion-'+q.label+'.png">Download PNG ↓</a></details>'+
+  (other?'<h3>Closest rival</h3><button id="challenge" data-rival="'+other.id+'">'+other.label+' · Compare</button><p><small>Average gap of '+fmt(rival.gap/rival.n)+' points across '+rival.n+' shared puzzles. Requires at least three.</small></p>':'');
+}
+let league,leaguePage='Dashboard',sourceSnapshot,rankBy='power',season='',returnTo;
+function leagueView(){
+ if(sourceSnapshot!==data){
+  league=buildLeague(players,today);sourceSnapshot=data;
+ }
+ const home=leaguePage==='Dashboard',panel=$('leaguePanel');
+ $('homeBoard').hidden=!home;panel.hidden=home;
+ if(!document.createElement)return;
+ for(const button of $('leagueNav').querySelectorAll('button'))button.setAttribute('aria-pressed',button.textContent===leaguePage);
+ if(home)return;
+ const {people,games,months}=league;
+ const active=people.filter(q=>q.games.length);
+ const row=(q,place,caption,value,extra='',bar=null)=>'<button class="standing" data-profile="'+q.id+'" aria-haspopup="dialog"><span class="number">'+(place?'#'+place:'↗')+'</span><span><b>'+q.label+'</b><small>'+caption+'</small>'+(bar==null?'':'<i style="width:'+Math.min(100,bar)+'%"></i>')+'</span><span><strong>'+value+'</strong><small>'+extra+'</small></span></button>';
+ const rankedRows=(pool,key,render)=>{
+  const list=pool.slice().sort((a,b)=>key(b)-key(a)||a.label.localeCompare(b.label));
+  let rank=1;
+  return list.map((q,i)=>{if(i&&key(q)!==key(list[i-1]))rank=i+1;return render(q,rank)}).join('');
+ };
+ const empty='<div class="empty">Waiting for qualifying scores.</div>';
+ let title=leaguePage,info='',tools='',body='';
+ if(leaguePage==='Rankings'){
+  tools='<div class="choice"><button data-rank="power" aria-pressed="'+(rankBy==='power')+'">Power</button><button data-rank="elo" aria-pressed="'+(rankBy==='elo')+'">Elo</button></div>';
+  if(rankBy==='power'){
+   info='Last seven calendar days · Average share of opponents beaten per competitive puzzle since debut. Ties count half, missed puzzles count zero. Today is provisional.';
+   body=rankedRows(active.filter(q=>q.eligible),q=>Math.round(q.power*10),(q,r)=>row(q,r,q.eligible+' qualifying puzzles',fmt(q.power),'/ 100',q.power));
+  }else{
+   info='Each swimmer starts at 1,500. Each puzzle averages head-to-head results against expected results using a 400-point Elo scale and a maximum change of 32. Ties count half. Missed days leave Elo unchanged.';
+   body=rankedRows(active.filter(q=>q.duels),q=>Math.round(q.elo),(q,r)=>row(q,r,q.duels+' competitive puzzles',Math.round(q.elo),(q.change>0?'+':'')+fmt(q.change)+' last game'));
+  }
+ }else if(leaguePage==='Players'){
+  info='Select a swimmer for their trophy cabinet, trading card and head-to-head record.';
+  body=people.slice().sort((a,b)=>a.label.localeCompare(b.label)).map(q=>row(q,0,q.games.length+' plays · '+q.awards.size+' badges',q.games.length?q.total.toLocaleString():'—','career pts')).join('');
+ }else if(leaguePage==='Records'){
+  info='All recorded puzzles · Ties share the record. Select a name to open the player profile.';
+  for(const [name,key] of [['Highest score',q=>q.best],['Biggest winning margin',q=>q.margin],['Most wins',q=>q.wins],['Longest streak',q=>streaks(q.games).best],['Most weekly titles',q=>q.titles],['Most badges',q=>q.awards.size]]){
+   const best=Math.max(0,...active.map(key));if(!best)continue;
+   body+='<h3>'+name+'</h3>'+active.filter(q=>key(q)===best).map(q=>row(q,1,name==='Highest score'?'#'+q.games.find(g=>g[1]===best)[2]:q.games.length+' plays',best)).join('');
+  }
+ }else if(leaguePage==='Odds'){
+  title='Weekly championship odds';
+  info='Through Sunday · 3,000 simulations using the last 28 days of scores and participation. Ties split credit. Unposted scores today are still possible. Early estimates are especially uncertain.';
+  const odds=league.odds??=weeklyOdds(league,today,data.monday);
+  const pct=n=>n>0&&n<.05?'&lt;0.1':n<100&&n>99.95?'&gt;99.9':fmt(n);
+  body=odds.map(o=>row(o.q,0,o.score.toLocaleString()+' pts this week',pct(o.wins/30)+'%',o.samples.length+' samples',o.wins/30)).join('');
+  if(body)body+='<details><summary>How it works</summary><p>Only swimmers with a score in the past 28 days enter the simulation. Each unplayed day draws a participation chance from completed days since debut, adding one play and one miss to temper small samples. When a swimmer plays, the model draws one of their recent scores. It assumes independent results and cannot anticipate new players or late corrections.</p></details>';
+ }else if(leaguePage==='Seasons'){
+  const keys=[...months.keys()].sort().reverse();
+  if(!keys.includes(season))season=keys[0];
+  const monthLabel=m=>new Date(m+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
+  if(season){
+   tools='<select id="seasonPick" aria-label="Season">'+keys.map(m=>'<option value="'+m+'" '+(m===season?'selected':'')+'>'+monthLabel(m)+'</option>').join('')+'</select>';
+   const board=months.get(season),live=today.startsWith(season);
+   info=(live?'In progress':'Completed')+' · Calendar month by puzzle date · Scores tracked since December 11, 2026.';
+   body=rankedRows(active.filter(q=>board.has(q.id)),q=>board.get(q.id),(q,r)=>row(q,r,q.games.filter(g=>g[0].startsWith(season)).length+' plays',board.get(q.id).toLocaleString(),r===1?(live?'Leading':'Champion'):'pts'));
+  }
+ }
+ panel.innerHTML='<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
+}
+$('leagueNav').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ leaguePage=b.textContent;draw();
+};
+$('leaguePanel').onchange=e=>{if(e.target.id==='seasonPick'){season=e.target.value;leagueView()}};
+$('leaguePanel').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.rank){rankBy=b.dataset.rank;leagueView();return}
+ if(b.dataset.profile!=null){returnTo=b;openPlayer(+b.dataset.profile)}
+};
 function draw(){
+ leagueView();
+ if(leaguePage!=='Dashboard'){if(typeof renderOcean==='function')renderOcean(null);return}
  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===range));
  const start=[today,data.monday,''][range];
  const ranked=players.map(p=>{
@@ -1269,6 +1521,10 @@ function profileContent(player){
   return {day,score,id,mean:avg(group),place:1+group.filter(n=>n>score).length,count:group.length};
  });
  const difference=avg(scores)-avg(history.map(g=>g.mean));
+ const sundays=history.filter(g=>new Date(g.day).getUTCDay()===0);
+ const margins=history.filter(g=>g.count>=2&&g.place===1).map(g=>g.score-[...rounds.get(g.id)].sort((a,b)=>b-a)[1]);
+ const beat=history.filter(g=>g.count>=2).map(g=>rounds.get(g.id).filter(x=>x<g.score).length/(g.count-1));
+ const more=[['Win margin',fmt(avg(margins))],['Sunday avg',fmt(avg(sundays.map(g=>g.score)))],['Field beaten',beat.length?fmt(100*avg(beat))+'%':'—']];
  const metrics=[['Total points',total.toLocaleString()],['Average',fmt(avg(scores))],['Best score',Math.max(...scores)],['Plays',games.length],['Streak',streak+'d'],['Best streak',best+'d']];
  const recent=history.slice(-10);
  const mix=[10,15,30,60,85,100].map((_,i)=>sum(games.map(g=>g[3+i])));
@@ -1297,6 +1553,7 @@ function profileContent(player){
  return '<div class="metrics">'+metrics.map(([label,v])=>'<div><small>'+label+'</small><b>'+v+'</b></div>').join('')+'</div>'+
   '<p class="comparison"><b class="teal">#'+rank+'</b> by total points · '+wins+' first-place finish'+(wins===1?'':'es')+' including ties</p>'+
   '<small>Since your first score, skipped puzzles count as misses. Win rate requires 2+ players and podiums require 3+. Best rebound is the biggest gain between consecutive puzzles. Today stays open until midnight CT.</small>'+
+  leagueProfile(league.people[player.id],more)+
   matchupPicker(player)+
   '<h3>Score history</h3><div class="legend"><span class="teal">━ '+player.label+'</span><span class="pink">┄ Group average</span></div>'+
   trendChart(recent)+
@@ -1360,14 +1617,30 @@ $('profileBody').onchange=e=>{
 const profile=$('profile');
 $('profileClose').onclick=()=>profile.close();
 profile.onclick=e=>{if(e.target===profile)profile.close()};
-profile.onclose=()=>{const card=($('classic')?.hidden?$('tank'):$('cards')).querySelector('[data-id="'+selected+'"]');if(card)card.focus({preventScroll:true})};
+profile.onclose=()=>{if(returnTo){returnTo.focus({preventScroll:true});returnTo=null;return}const card=($('classic')?.hidden?$('tank'):$('cards')).querySelector('[data-id="'+selected+'"]');if(card)card.focus({preventScroll:true})};
 $('cards').onclick=e=>{
  const card=e.target.closest('button');
  if(!card)return;
- selected=+card.dataset.id;
- draw();
+ openPlayer(+card.dataset.id);
+};
+function openPlayer(id){
+ selected=id;
+ if(leaguePage==='Dashboard')draw();
  $('profileName').textContent=players[selected].label;
  $('profileBody').innerHTML=profileContent(players[selected]);
+ if(document.createElement&&$('collectible')){
+  $('collectible').ontoggle=()=>{
+   if(!$('collectible')?.open)return;
+   paintCard($('printCard'),league.people[id]);
+   $('saveCard').href=$('printCard').toDataURL('image/png');
+  };
+  if($('challenge'))$('challenge').onclick=()=>{
+   const other=+$('challenge').dataset.rival;
+   $('opponent').value=other;
+   $('matchup').innerHTML=matchup(players[id],players[other]);
+   $('duel').scrollIntoView({block:'center'});
+  };
+ }
  profile.showModal();
  profile.scrollTop=0;
 };
@@ -1759,6 +2032,7 @@ function mountOcean(){
  };
  return (ranked,high)=>{
   stop();
+  if(!ranked){halt();return}
   $('ocean').hidden=classic;$('classic').hidden=!classic;
   $('oldMode').setAttribute('aria-pressed',classic);$('oceanMode').setAttribute('aria-pressed',!classic);
   $('explore').setAttribute('aria-expanded',!classic&&!$('depths').hidden);
