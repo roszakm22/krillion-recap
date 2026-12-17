@@ -2,6 +2,7 @@
   "name": "krillion-teams-recap",
   "main": "worker.mjs",
   "compatibility_date": "2026-03-24",
+  "triggers": { "crons": ["45 3,4 * * *"] },
   "browser": { "binding": "BROWSER" },
   "durable_objects": {
     "bindings": [{ "name": "RECAP_IMAGES", "class_name": "RecapImage" }]

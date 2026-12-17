@@ -630,7 +630,17 @@ export function weeklyPodium(data) {
   return [{html:chartHtml("WEEKLY PODIUM",puzzleDay(end),range,content),alt:"Weekly podium "+range+" — "+alt}];
 }
 
+// UTC triggers cover both offsets. Only the Chicago 22:45 slot reads Teams.
 export default {
+  async scheduled(controller, env) {
+    const local = new Intl.DateTimeFormat("en-GB", {
+      timeZone:"America/Chicago",hourCycle:"h23",hour:"2-digit",minute:"2-digit",
+    }).format(new Date(controller.scheduledTime));
+    if (local !== "22:45") return;
+    const ledger = env.RECAP_IMAGES.getByName("score-history");
+    const {status} = await ledger.refreshDashboard("Nightly sync");
+    if (!["synced","cooldown"].includes(status)) throw new Error("Nightly sync failed: "+status);
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/dashboard/audit") {
@@ -1010,6 +1020,60 @@ body:has(dialog[open]){overflow:hidden}
   @keyframes sonar{from{transform:scale(.12);opacity:.95}to{transform:scale(1.65);opacity:0}}
   @keyframes revealDive{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 }
+
+#leagueNav{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+#leagueNav button{padding:11px 0;min-height:43px}
+#leaguePanel .row{flex-wrap:wrap}
+#leaguePanel select{max-width:100%}
+#leaguePanel article small,.healthLine small,.draftRow small,.draftTotals small{display:block}
+.prizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.prizes article{border-top:2px solid #318883;overflow-wrap:anywhere}
+.prizes article:first-child{border-color:#e4b161}
+.prizes article strong{color:#ffcf7b;font:700 23px monospace;margin:6px 0 12px}
+.prizes button{margin-bottom:7px;padding:6px 8px;color:#fff;max-width:100%;overflow-wrap:anywhere}
+.ceremony{margin:12px 0 18px;display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:4px;background:radial-gradient(ellipse at bottom,#1d575c,transparent 70%);padding:16px 8px 0;text-align:center;border-bottom:2px solid #57daca}
+.ceremony div{min-width:0;overflow-wrap:anywhere}
+.ceremony b{display:block;font-size:clamp(13px,2vw,19px)}
+.ceremony strong{display:grid;place-items:center;margin-top:6px;height:var(--rise);font:bold 26px monospace;color:var(--medal);border-top:6px solid;background:linear-gradient(color-mix(in srgb,var(--medal) 19%,#0c1f32),#08192a)}
+@media(prefers-reduced-motion:no-preference){.ceremony div{animation:medalRise .65s ease-out both}.ceremony div:nth-child(2){animation-delay:.35s}.ceremony div:first-child{animation-delay:.17s}}
+@keyframes medalRise{from{translate:0 16px;opacity:0}to{translate:0 0;opacity:1}}
+#profile .evolution{background:radial-gradient(ellipse at top right,#186060,transparent 80%),#0b2335;padding:14px;border-radius:10px;margin-top:16px}
+#profile .evolution h3{margin:6px 0;color:#ffcf7b}
+.stageBar{display:flex;gap:4px;margin:10px 0}.stageBar span{flex:1;background:#203f50;height:6px;border-radius:2px}.stageBar .lit{background:#53ebd3}
+.formStats,.draftTotals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0;font:12px monospace}
+.formStats div,.draftTotals div{background:#102b3f;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.formStats b,.draftTotals strong{display:block;font-size:22px;color:#57ebd7;margin-top:5px}
+.draftTotals div+div strong{color:#ff97b1}
+.difficulty,.draftRow,.healthLine{display:flex;align-items:center;gap:10px;border-bottom:1px solid #20384a;padding:10px 0}
+.difficulty div{flex:1;background:#142d44;border-radius:5px}
+.difficulty i{display:block;height:9px;background:linear-gradient(90deg,#2db4cf,#62ead7);border-radius:5px}
+.difficulty strong{font:15px monospace;min-width:48px;text-align:right}
+.draftRow span,.healthLine span{flex:1;min-width:0;overflow-wrap:anywhere}
+.draftRow [aria-pressed=true]{background:#53e4d3;color:#061427}
+.draftRow [data-side="1"][aria-pressed=true]{background:#ff98ad}
+.healthLine b{font:600 13px monospace}
+#profile summary{cursor:pointer}
+#profile .formStats+details small{display:block;padding:8px 0}
+@media(max-width:900px){#leagueNav{grid-template-columns:repeat(3,minmax(0,1fr))}.prizes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){
+ main{padding:12px}section{padding:12px}
+ #leagueNav{gap:4px;background:#06111ef5;padding:6px 0}
+ #leagueNav button{font-size:13px;min-height:38px;padding:7px 0}
+ #leaguePanel{margin-top:8px}#leaguePanel .standing{min-height:60px}
+ #leaguePanel select,.trenchTools select,#opponent,#pick,#sort{font-size:16px;max-width:100%}
+ .prizes{gap:7px}.prizes article{padding:10px}.prizes article strong{font-size:18px}
+ .prizes button,.draftRow button,.syncControls button,.modes button,#replay,#motion,#grow{min-height:40px}
+ .healthLine b{font-size:12px}
+ #profileBody{padding:12px}#profile .metrics div{min-width:0;padding:8px 6px;overflow-wrap:anywhere}
+ #profile .metrics small{font-size:10px}#profile .metrics b{font-size:17px}
+ #profile table{font-size:12px}#profile th{font-size:10px}
+ #profile #duel .row{gap:8px}
+ #terrain{height:clamp(270px,85vw,370px)}
+ #stats article{min-width:0;overflow-wrap:anywhere}
+ .trenchTools{grid-template-columns:1fr 1fr}.trenchTools label:first-child{grid-column:1/-1}
+ .trenchTools.sliders label:first-child{grid-column:auto}
+}
+@media(max-width:350px){.prizes{grid-template-columns:1fr}#profile .metrics{grid-template-columns:1fr 1fr}}
 </style>
 <div id="diveIntro" aria-hidden="true">
   <div class="oceanCurtain">
@@ -1058,7 +1122,7 @@ if (playIntro()) {
 <main>
 <header><b>${shrimp}KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
-<div id="leagueNav" role="group" aria-label="League views"><button>Dashboard</button><button>Rankings</button><button>Players</button><button>Records</button><button>Odds</button><button>Seasons</button></div>
+<div id="leagueNav" role="group" aria-label="League views"><button>Dashboard</button><button>Rankings</button><button>Players</button><button>Records</button><button>Odds</button><button>Seasons</button><button>Awards</button><button>Lab</button><button>System</button></div>
 <section id="leaguePanel" hidden></section>
 <div id="homeBoard">
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
@@ -1088,7 +1152,7 @@ if (playIntro()) {
 <input type="range" id="clock" aria-label="Race timeline" min="0" step="0.001">
 <div id="pool"></div><small>Lanes move with the standings. Tied swimmers share a rank. Tap a lane for stats.</small></section>
 <section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
-<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a krill for stats. Status shows today’s activity.</small></section>
+<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a swimmer for stats. Creatures evolve at 2, 4, 6 and 8 qualifying badges. Status shows today’s activity.</small></section>
 </div>
 <div id="classic">
 <section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
@@ -1099,7 +1163,7 @@ if (playIntro()) {
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
 <button id="closeAudit" aria-label="Close audit">×</button></header>
-<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Reminders</option><option>Daily recap</option><option value="Weekly podium">Weekly podium 🏆</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
+<div class="auditTools"><select id="auditFilter" aria-label="Event type"><option>All events</option><option>Force update</option><option>Nightly sync</option><option>Reminders</option><option>Daily recap</option><option value="Weekly podium">Weekly podium 🏆</option><option>Group chat</option><option>Wake listener</option></select><button id="readAudit">Refresh log</button></div>
 <small>Completed flow reports show Teams acceptance. Failed or interrupted runs may only appear in Power Automate.</small>
 <div id="events" aria-live="polite"></div></dialog>
 <dialog id="profile" aria-labelledby="profileName">
@@ -1318,6 +1382,162 @@ function weeklyOdds(league,today,monday){
  }
  return pool.sort((a,b)=>b.wins-a.wins||b.score-a.score);
 }
+// Ocean league. Only public first names, ordered puzzle dates and verified scores.
+const stages=[
+ [0,'Krill'],[2,'Reef fish'],[4,'Squid'],[6,'Manta ray'],[8,'Orca']
+];
+function stageFor(q){
+ // Missing days never advance a swimmer to a new creature.
+ const count=[...q.awards.keys()].filter(i=>i!==7&&i!==2).length;
+ const index=stages.findLastIndex(([need])=>count>=need);
+ const next=stages[index+1];
+ return {index,count,name:stages[index][1],next:next?(next[0]-count)+' more for '+next[1]:'Final form'};
+}
+const creatures=[
+ '',
+ '......1111.............|.....1111111...........|...22222222211....11...|..21111111111111.111...|.1110011.11.11111111...|.1110011.11.1111111....|.1111111.11.11111111...|..1111111111111..111...|....222222111.....11...|.......1111............',
+ '.........11............|........1221...........|.......122111..........|......12211111.........|.....1221111111........|.....1111111111........|....111001110011.......|....111001110011.......|.....1111111111........|.....11.11..11.11......|....11..11..11..11.....|...11..11....11..11....|....11.........11......',
+ '.............111.......|..........11221........|.......1112211.........|...11.11111111.........|..111111111111111111...|.111001111111111111111.|..111111111111.........|...11.11111111.........|.......1112211.........|..........11221........|.............111.......',
+ '.........11............|........111............|.......11111...........|....1111111111.....11..|..11111221111111..111..|.1100111111111111111...|.1111111111111111111...|..22222222211111..111..|.....22222111......11..|..........1111.........'
+];
+function evolvedSprite(stage,color){
+ const paths=['','',''];
+ creatures[stage.index].split('|').forEach((line,y)=>[...line].forEach((v,x)=>{
+  if(v!=='.')paths[+v]+='M'+x+' '+(y+6)+'h1v1h-1z';
+ }));
+ return paths.map((d,i)=>'<path fill="'+['#031627',color,'#effcff'][i]+'" d="'+d+'"/>').join('');
+}
+function formStats(q){
+ const sunday=[],regular=[],parts=new Map();
+ for(const [d,v] of q.games){
+  const dow=(new Date(d).getUTCDay()+6)%7;
+  (dow===6?sunday:regular).push(v);
+  const key=weekOf(d);
+  if(shiftDay(key,7)>today||dow===3)continue;
+  if(!parts.has(key))parts.set(key,[[],[]]);
+  parts.get(key)[dow<3?0:1].push(v);
+ }
+ const changes=[...parts.values()].filter(([a,b])=>a.length>=2&&b.length>=2).map(([a,b])=>avg(a)-avg(b));
+ return {clutch:sunday.length>=2&&regular.length>=3?avg(sunday)-avg(regular):null,drop:changes.length>=2?avg(changes):null};
+}
+function evolutionPanel(q){
+ const st=stageFor(q),stats=formStats(q),signed=v=>v==null?'—':(v>0?'+':'')+fmt(v);
+ return '<div class="evolution"><span class="micro">Evolution · '+(st.index+1)+' / 5</span><h3>'+st.name+'</h3>'+
+  '<div class="stageBar">'+stages.map(([k,label],i)=>'<span title="'+label+'" class="'+(i<=st.index?'lit':'')+'"></span>').join('')+'</div>'+
+  '<small>'+st.count+' qualifying badges · '+st.next+'. Rock Bottom and Hibernation are excluded.</small></div>'+
+  '<div class="formStats"><div>Clutch factor<b>'+signed(stats.clutch)+'</b></div><div>Choke index<b>'+signed(stats.drop)+'</b></div></div>'+
+  '<details><summary>How form is scored</summary><small>Clutch is Sunday average minus other days, after 2 Sundays and 3 other plays. Choke measures the average point drop from Mon–Wed to Fri–Sun. It needs 2 completed weeks with at least 2 scores in each half. Negative means improvement. A dash means more data is needed.</small></details>';
+}
+function awardWinners(league,start){
+ const entries=[];
+ for(const q of league.people){
+  const games=q.games.filter(g=>weekOf(g[0])===start);
+  if(!games.length)continue;
+  const scores=games.map(g=>g[1]),mean=avg(scores);
+  let gain=0;
+  for(let i=1;i<games.length;i++)if(games[i][2]===games[i-1][2]+1)gain=Math.max(gain,scores[i]-scores[i-1]);
+  entries.push({q,total:sum(scores),best:Math.max(...scores),gain,plays:games.length,hundreds:sum(games.map(g=>(g[8]||0)/100)),
+   spread:scores.length>=3?Math.sqrt(avg(scores.map(v=>(v-mean)**2))):null});
+ }
+ const prizes=[];
+ function add(title,desc,key,unit,min=false){
+  const pool=entries.filter(e=>e[key]!=null&&(min||key==='best'||key==='total'||e[key]>0));
+  if(!pool.length)return;
+  const v=(min?Math.min:Math.max)(...pool.map(e=>e[key]));
+  prizes.push({title,desc,value:fmt(v)+unit,winners:pool.filter(e=>e[key]===v).map(e=>e.q)});
+ }
+ if(entries.length>=2)add('Weekly crown','Most total points','total',' pts');
+ add('Deepest dive','Highest single score','best',' pts');
+ add('Biggest rebound','Best gain on consecutive days','gain',' pts');
+ add('Steady fins','Lowest score SD · 3+ plays','spread',' SD',true);
+ add('Star catcher','Verified 100-point answers','hundreds',' stars');
+ add('Attendance','Most puzzles played','plays',' days');
+ return prizes;
+}
+function podium(people,board){
+ if(!board?.size)return '';
+ const values=[...board.values()].sort((a,b)=>b-a);
+ return '<div class="ceremony">'+[2,1,3].map(n=>{
+  const v=values[n-1];
+  if(v==null||values.indexOf(v)!==n-1)return '<div></div>';
+  const names=[...board].filter(([,s])=>s===v).map(([id])=>people[id].label);
+  return '<div style="--medal:'+['#ffce68','#cee0f2','#ff9c63'][n-1]+';--rise:'+(102-n*23)+'px"><b>'+names.join(' · ')+'</b><small>'+v.toLocaleString()+' pts</small><strong>'+n+'</strong></div>';
+ }).join('')+'</div>';
+}
+function difficulty(stats){
+ return stats?.count?stats.totals.map((v,i)=>({num:i+1,mean:v/stats.count})).sort((a,b)=>a.mean-b.mean||a.num-b.num):[];
+}
+let awardWeek='',labPuzzle='',draft=new Map(),draftPeriod='week';
+function draftStats(people,start,picks){
+ const teams=[[],[]];
+ for(const [id,side] of picks){
+  const q=people[id];
+  if(!q)continue;
+  teams[side].push({q,total:sum(q.games.filter(g=>g[0]>=start).map(g=>g[1]))});
+ }
+ return teams;
+}
+function labContent(){
+ const keys=Object.keys(data.questionStats||{}).sort((a,b)=>+b-+a);
+ if(!keys.includes(labPuzzle))labPuzzle=keys[0];
+ const stats=data.questionStats?.[labPuzzle];
+ const chart=stats?'<div class="row"><select id="labPuzzle" aria-label="Question puzzle">'+keys.map(k=>'<option '+(labPuzzle===k?'selected':'')+' value="'+k+'">#'+k+'</option>').join('')+'</select><small>'+stats.count+' verified rows</small></div>'+
+  difficulty(stats).map(({num,mean})=>'<div class="difficulty"><b>Q'+num+'</b><div><i style="width:'+mean+'%"></i></div><strong>'+fmt(mean)+'</strong></div>').join(''):'<small>Waiting for a verified seven-emoji result. Older scores may have totals only.</small>';
+ const start=draftPeriod==='week'?data.monday:'';
+ const teams=draftStats(league.people,start,draft);
+ const totals=teams.map(team=>sum(team.map(e=>e.total)));
+ const active=league.people.filter(q=>q.games.length).sort((a,b)=>a.label.localeCompare(b.label));
+ const tally=teams.map((team,i)=>'<div><b>'+['Reef','Abyss'][i]+' · '+team.length+'</b><strong>'+totals[i].toLocaleString()+'</strong><small>'+team.map(t=>t.q.label).join(' · ')+'</small></div>').join('');
+ const choices=active.map(q=>'<div class="draftRow"><span>'+q.label+'<small>'+sum(q.games.filter(g=>g[0]>=start).map(g=>g[1]))+' pts</small></span>'+['Reef','Abyss'].map((t,i)=>'<button data-pick="'+q.id+'" data-side="'+i+'" aria-label="'+q.label+' on '+t+'" aria-pressed="'+(draft.get(q.id)===i)+'">'+t+'</button>').join('')+'</div>').join('');
+ return chart+'<h3>Fantasy draft</h3><p><small>Pick either team beside a swimmer. Tap again to release. These picks stay in this tab until refresh.</small></p>'+
+  '<div class="row"><select id="draftPeriod" aria-label="Draft scores"><option value="week">This week</option><option value="all" '+(draftPeriod==='all'?'selected':'')+'>All time</option></select><button id="clearDraft">Reset teams</button></div>'+
+  '<div class="draftTotals" aria-live="polite">'+tally+'</div>'+choices;
+}
+function healthMarkup(){
+ const count=sum(players.map(p=>p.games.length));
+ const details=[['Saved results',count],['Puzzles',league.games.length],['Roster',data.size??players.length]];
+ return '<div class="metrics">'+details.map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>'+
+  '<p><small>'+($('sync').textContent||'Last score sync unavailable')+'</small></p>'+
+  '<div class="row"><h3>Recent activity</h3><button id="reloadHealth">Refresh log</button></div>'+
+  '<div id="healthLog" role="status">Reading audit history…</div>'+
+  '<p><small>Central time · Reminders 11:30 AM with an 11:40 backup · Recap noon · Monday podium 8 AM · Silent sync 10:45 PM. A missing report can mean a skipped or interrupted flow. Open Audit for details.</small></p>'+
+  '<h3>Score archive</h3><p><small>Download this dashboard snapshot with first names, puzzle dates, scores, tier totals and verified question averages. It excludes private Teams identifiers and messages.</small></p><button id="scoreExport">Download scores ↓</button>';
+}
+function healthRows(events){
+ const sources=['Nightly sync','Force update','Reminders','Group chat','Weekly podium'];
+ return sources.map(source=>{
+  const items=events.filter(e=>e.source===source);
+  const latest=items[0],sent=source==='Reminders'&&items.find(e=>e.summary.includes('DM sent ·'));
+  const stamp=e=>new Date(e.occurred).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const msg=latest?.summary||'';
+  const label=!latest?'No report':/DM failed|timed out|unavailable|connection missing|failed|invalid|HTTP [45]/i.test(msg)?'Check audit':
+   /DM sent ·/.test(msg)?'DMs accepted':/No DMs sent|DM loop skipped/.test(msg)?'No DMs':
+   /Skipped|already claimed/i.test(msg)?'Skipped':/players saved/.test(msg)?'Synced':
+   /Teams accepted/.test(msg)?'Accepted':/Awaiting Teams/.test(msg)?'Check started':'Logged';
+  return '<div class="healthLine"><span>'+source+'<small>'+(latest?stamp(latest):'Last 500 events · 30 days')+'</small>'+
+   (sent&&sent!==latest?'<small>Last DM report · '+stamp(sent)+'</small>':'')+'</span><b class="'+(label==='Check audit'?'pink':'teal')+'">'+label+'</b></div>';
+ }).join('');
+}
+async function loadHealth(){
+ const log=$('healthLog');
+ if(!log||typeof fetch!=='function')return;
+ const button=$('reloadHealth');button.disabled=true;
+ try{
+  const res=await fetch('/dashboard/audit',{cache:'no-store'});
+  if(!res.ok)throw Error();
+  log.innerHTML=healthRows(await res.json());
+ }catch{log.textContent='Audit log unavailable. Saved scores are still visible.'}
+ finally{button.disabled=false}
+}
+function publicArchive(){
+ return {asOf:today,lastSync:data.sync,players:players.map(p=>({name:p.label,scores:p.games.map(([day,score,puzzle,...tiers])=>({day,score,puzzle,tierPoints:Object.fromEntries([10,15,30,60,85,100].map((key,i)=>[key,tiers[i]||0]))}))})),
+  questions:Object.entries(data.questionStats||{}).map(([puzzle,stats])=>({puzzle:+puzzle,count:stats.count,averages:stats.totals.map(v=>v/stats.count)}))};
+}
+function exportScores(){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(publicArchive(),null,2)],{type:'application/json'}));
+ const link=document.createElement('a');link.href=url;link.download='krillion-'+today+'.json';
+ document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
 function paintCard(c,q){
  c.width=720;c.height=972;
  const g=c.getContext('2d'),gold='#ffce70',aqua='#4ce9da',ink='#061526';
@@ -1332,10 +1552,13 @@ function paintCard(c,q){
  for(let i=0;i<75;i++)box(34,110+i*5,652,1,'#00152344');
  for(let i=0;i<50;i++)box(42+i*163%628,125+i*113%344,3+i%5,3+i%5,'#b2fff94a');
  for(let i=1;i<=3;i++){g.beginPath();g.arc(360,295,64*i,0,Math.PI*2);g.strokeStyle='#72faf638';g.lineWidth=2;g.stroke()}
- const sprite=['1111111.............','.......11...........','.........1..........','..222222222222......','..11111111101122....','..11..111110111022..','..11..1111101110112.','...1111111101110111.','.....1.1.1...000011.','.....1.1.1......011.','..............1111..','............2111....','...........211.11...','..........11....11..'];
- sprite.forEach((line,y)=>[...line].forEach((v,x)=>{if(v!=='.')box(180+18*x,171+18*y,18,18,[ink,grade,'#fff1db'][+v])}));
+ const stage=stageFor(q);
+ const sprite=stage.index?creatures[stage.index].split('|'):['1111111.............','.......11...........','.........1..........','..222222222222......','..11111111101122....','..11..111110111022..','..11..1111101110112.','...1111111101110111.','.....1.1.1...000011.','.....1.1.1......011.','..............1111..','............2111....','...........211.11...','..........11....11..'];
+ const unit=Math.floor(Math.min(434/sprite[0].length,256/sprite.length));
+ const x0=360-Math.floor(unit*sprite[0].length/2),y0=295-Math.floor(unit*sprite.length/2);
+ sprite.forEach((line,y)=>[...line].forEach((v,x)=>{if(v!=='.')box(x0+unit*x,y0+unit*y,unit,unit,[ink,grade,'#fff1db'][+v])}));
  type('KRILLION',42,76,40,grade);type('MSOE  /  SWIM & DIVE',675,71,21,aqua,'right');
- type('CAREER  •  '+today,54,469,21,aqua);
+ type('CAREER  •  '+today,54,469,21,aqua);type(stage.name.toUpperCase(),662,469,21,grade,'right');
  type(q.label,45,575,70,'#fff','left',460);
  type(q.duels?Math.round(q.elo):'—',666,566,50,grade,'right');type('ELO',666,597,20,grade,'right');
  const values=[['POINTS',q.total.toLocaleString()],['AVERAGE',fmt(q.mean)],['BEST',q.best],['PLAYS',q.games.length],['WINS',q.wins],['BADGES',q.awards.size]];
@@ -1353,6 +1576,7 @@ function leagueProfile(q,more){
   heat+='<span role="img" aria-label="'+tip+'" title="'+tip+'" style="background:'+(g?['#587c9a','#3adcfb','#ff716e','#b596ff','#ffcc56'][[150,250,350,449,Infinity].findIndex(limit=>g[1]<=limit)]:d<q.games[0][0]?'#0a1724':'#254053')+'"></span>';
  }
  return '<h3>League stats</h3><div class="metrics">'+[['Elo',q.duels?Math.round(q.elo):'—'],['Power / 100',fmt(q.power)],['Weekly titles',q.titles],['Score SD',fmt(q.spread)],['Biggest win',q.margin?'+'+q.margin:'—'],['Clown answers',q.clowns],...more].map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'+
+  evolutionPanel(q)+
   '<h3>Last 28 days</h3><div class="heat">'+heat+'</div><small>Oldest to newest · Color by score tier · Dark squares have no score. Lower score SD means more consistent scores. Win margin averages the gap to second, including zero for ties. Field beaten averages the share of opponents you outscored on shared puzzles.</small>'+
   '<h3>Trophy cabinet · '+q.awards.size+'/'+badges.length+'</h3><div class="cabinet">'+badges.map(([title,why,icon],i)=>'<div class="'+(q.awards.has(i)?'earned':'locked')+'"><b>'+icon+' '+title+'</b><small>'+why+'</small><small>'+(q.awards.has(i)?'Earned '+q.awards.get(i):'Locked')+'</small></div>').join('')+'</div>'+
   '<small>Daily wins and last places need two players. Tied winners share credit. Late scores can change awards.</small>'+
@@ -1362,6 +1586,7 @@ function leagueProfile(q,more){
 let league,leaguePage='Dashboard',sourceSnapshot,rankBy='power',season='',returnTo;
 function leagueView(){
  if(sourceSnapshot!==data){
+  if(sourceSnapshot)draft.clear();
   league=buildLeague(players,today);sourceSnapshot=data;
  }
  const home=leaguePage==='Dashboard',panel=$('leaguePanel');
@@ -1390,13 +1615,32 @@ function leagueView(){
   }
  }else if(leaguePage==='Players'){
   info='Select a swimmer for their trophy cabinet, trading card and head-to-head record.';
-  body=people.slice().sort((a,b)=>a.label.localeCompare(b.label)).map(q=>row(q,0,q.games.length+' plays · '+q.awards.size+' badges',q.games.length?q.total.toLocaleString():'—','career pts')).join('');
+  body=people.slice().sort((a,b)=>a.label.localeCompare(b.label)).map(q=>row(q,0,stageFor(q).name+' · '+q.awards.size+' badges',q.games.length?q.total.toLocaleString():'—','career pts')).join('');
  }else if(leaguePage==='Records'){
   info='All recorded puzzles · Ties share the record. Select a name to open the player profile.';
   for(const [name,key] of [['Highest score',q=>q.best],['Biggest winning margin',q=>q.margin],['Most wins',q=>q.wins],['Longest streak',q=>streaks(q.games).best],['Most weekly titles',q=>q.titles],['Most badges',q=>q.awards.size]]){
    const best=Math.max(0,...active.map(key));if(!best)continue;
    body+='<h3>'+name+'</h3>'+active.filter(q=>key(q)===best).map(q=>row(q,1,name==='Highest score'?'#'+q.games.find(g=>g[1]===best)[2]:q.games.length+' plays',best)).join('');
   }
+ }else if(leaguePage==='Awards'){
+  title='Weekly awards';
+  const keys=[...league.weeks.keys()].sort().reverse();
+  if(!keys.includes(awardWeek))awardWeek=keys[0];
+  if(awardWeek){
+   tools='<select id="awardWeek" aria-label="Award week">'+keys.map(k=>'<option value="'+k+'" '+(k===awardWeek?'selected':'')+'>'+date(k)+' – '+date(shiftDay(k,6))+', '+shiftDay(k,6).slice(0,4)+'</option>').join('')+'</select>';
+   info=(awardWeek===data.monday?'In progress':'Completed')+' · Monday through Sunday by puzzle date. Late scores can change awards.';
+   const board=league.weeks.get(awardWeek);
+   body=(board.size>1?podium(people,board):'')+'<div class="prizes">'+awardWinners(league,awardWeek).map(a=>'<article><small>'+a.title+'</small><strong>'+a.value+'</strong>'+
+    a.winners.map(q=>'<button data-profile="'+q.id+'">'+q.label+'</button>').join(' ')+'<small>'+a.desc+'</small></article>').join('')+'</div>';
+  }
+ }else if(leaguePage==='Lab'){
+  title='Question difficulty';
+  info='Lowest average points first. A low score can reflect a miss or a common answer. Only verified seven-answer rows count.';
+  body=labContent();
+ }else if(leaguePage==='System'){
+  title='System health';
+  info='Latest reports from the dashboard audit. Refreshing this log never polls Teams.';
+  body=healthMarkup();
  }else if(leaguePage==='Odds'){
   title='Weekly championship odds';
   info='Through Sunday · 3,000 simulations using the last 28 days of scores and participation. Ties split credit. Unposted scores today are still possible. Early estimates are especially uncertain.';
@@ -1412,18 +1656,37 @@ function leagueView(){
    tools='<select id="seasonPick" aria-label="Season">'+keys.map(m=>'<option value="'+m+'" '+(m===season?'selected':'')+'>'+monthLabel(m)+'</option>').join('')+'</select>';
    const board=months.get(season),live=today.startsWith(season);
    info=(live?'In progress':'Completed')+' · Calendar month by puzzle date · Scores tracked since December 11, 2026.';
-   body=rankedRows(active.filter(q=>board.has(q.id)),q=>board.get(q.id),(q,r)=>row(q,r,q.games.filter(g=>g[0].startsWith(season)).length+' plays',board.get(q.id).toLocaleString(),r===1?(live?'Leading':'Champion'):'pts'));
+   body=podium(people,board)+rankedRows(active.filter(q=>board.has(q.id)),q=>board.get(q.id),(q,r)=>row(q,r,q.games.filter(g=>g[0].startsWith(season)).length+' plays',board.get(q.id).toLocaleString(),r===1?(live?'Leading':'Champion'):'pts'));
   }
  }
  panel.innerHTML='<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
+ if(leaguePage==='System')loadHealth();
 }
 $('leagueNav').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  leaguePage=b.textContent;draw();
 };
-$('leaguePanel').onchange=e=>{if(e.target.id==='seasonPick'){season=e.target.value;leagueView()}};
+$('leaguePanel').onchange=e=>{
+ const {id,value}=e.target;
+ if(id==='seasonPick')season=value;
+ else if(id==='awardWeek')awardWeek=value;
+ else if(id==='labPuzzle')labPuzzle=value;
+ else if(id==='draftPeriod')draftPeriod=value;
+ else return;
+ leagueView();
+};
 $('leaguePanel').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.id==='reloadHealth'){loadHealth();return}
+ if(b.id==='scoreExport'){exportScores();return}
+ if(b.id==='clearDraft'){draft.clear();leagueView();return}
+ if(b.dataset.pick!=null){
+  const id=+b.dataset.pick,side=+b.dataset.side;
+  if(draft.get(id)===side)draft.delete(id);else draft.set(id,side);
+  leagueView();
+  $('leaguePanel').querySelector('[data-pick="'+id+'"][data-side="'+side+'"]').focus({preventScroll:true});
+  return;
+ }
  if(b.dataset.rank){rankBy=b.dataset.rank;leagueView();return}
  if(b.dataset.profile!=null){returnTo=b;openPlayer(+b.dataset.profile)}
 };
@@ -1694,18 +1957,20 @@ function mountOcean(){
    level.className='level';
    level.style.setProperty('--medal',['#ffda72','#e5ebff','#ffb381'][rank-1]||'#99bfd4');
    const status=!p.last?'No scores':p.gap>=4?'Inactive':p.gap?'Pending':'Submitted';
+   const stage=stageFor(league.people[p.id]);
    const crown=lead>0&&weekly[p.id]===lead;
    const size=26+17*Math.sqrt(p.total/high);
    b.className='fish';b.dataset.id=p.id;
    const period=Math.max(7,Math.min(26,(tank.clientWidth-210)/19))*(1+(i*7%11)*.045);
    b.style.cssText='--period:'+period+'s;--phase:-'+period*((i*.382+.17)%1)+'s';
    level.innerHTML='<b>'+(rank?'#'+rank:'—')+'</b><span>'+(rank?p.total.toLocaleString()+' pts':'—')+'<small>'+status+'</small></span><div class="channel"></div>';
-   b.title=p.label+' · '+status+' · '+fmt(p.mean)+' avg · '+p.total+' pts'+(crown?' · Weekly leader':'');
+   b.title=p.label+' · '+stage.name+' · '+status+' · '+fmt(p.mean)+' avg · '+p.total+' pts'+(crown?' · Weekly leader':'');
    b.setAttribute('aria-label',b.title);
    b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 22" width="'+size+'" shape-rendering="crispEdges" style="opacity:'+(p.gap>=4 ? .52 : 1)+'">'+
     (crown?'<path fill="#ffd45b" d="M7 0l3 2 2-2 2 2 3-2v4H7z"/>':'')+
+    (stage.index?evolvedSprite(stage,tint(p.mean)):
     '<g><path fill="'+tint(p.mean)+'" d="M0 5h7v1H0zm7 1h3v2H7zM2 8h14v1h3v2h2v3h2v4h-3v2h-4v-3h2v-3h-5v2h-2v-2H9v3H7v-3H4v-2H2z"/>'+
-    '<path fill="#fff8" d="M3 8h12v1H3zm12 1h3v1h-3z"/><path fill="#031627" d="M5 10h2v2H5zm7-1h1v5h-1zm4 1h1v4h-1zm3 3h2v1h-2z"/><path fill="#05203955" d="M4 13h14v1H4zm14 1h3v2h-3z"/></g></svg>'+
+    '<path fill="#fff8" d="M3 8h12v1H3zm12 1h3v1h-3z"/><path fill="#031627" d="M5 10h2v2H5zm7-1h1v5h-1zm4 1h1v4h-1zm3 3h2v1h-2z"/><path fill="#05203955" d="M4 13h14v1H4zm14 1h3v2h-3z"/></g>')+'</svg>'+
     '<span>'+p.label+'</span>';
    level.querySelector('.channel').append(b);
    tank.append(level);

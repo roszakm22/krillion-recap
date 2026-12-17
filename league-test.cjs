@@ -35,9 +35,26 @@ const context={data,$,document:{createElement(){}}};
 vm.runInNewContext(src.slice(src.indexOf('const sum=a=>'),src.indexOf('let range=2'))+
  src.slice(src.indexOf('// League calculations'),src.indexOf('function draw(){'))+
  src.slice(src.indexOf('function streaks'),src.indexOf('function detail(p)')),context);
-for(const name of ['Rankings','Players','Records','Odds','Seasons','Dashboard']){
+for(const name of ['Rankings','Players','Records','Odds','Seasons','Awards','Lab','System','Dashboard']){
  vm.runInNewContext('leaguePage="'+name+'";leagueView()',context);
  assert.equal(nodes.homeBoard.hidden,name!=='Dashboard');
  assert(!/NaN|undefined/.test(nodes.leaguePanel.innerHTML));
 }
 console.log('Navigation tests passed');
+
+const evaluate=code=>vm.runInNewContext(code,context);
+const awards=evaluate('awardWinners(league,"2026-12-14")');
+assert.equal(awards.find(a=>a.title==='Weekly crown').winners[0].id,1);
+assert.equal(awards.find(a=>a.title==='Deepest dive').value,'700 pts');
+assert.equal(evaluate('awardWinners(league,"2026-11-09").length'),0);
+assert.equal(evaluate('stageFor({awards:new Map([[2,1],[7,1]])}).index'),0);
+assert.equal(evaluate('stageFor({awards:new Map([[1,1],[3,1]])}).index'),1);
+assert.equal(evaluate('formStats(league.people[0]).clutch'),null);
+assert.equal(evaluate('formStats(league.people[0]).drop'),null);
+assert.equal(evaluate('difficulty({count:2,totals:[60,80,0,20,40,100,160]})[0].num'),3);
+assert.equal(evaluate('draftStats(league.people,"2026-12-14",new Map([[0,0],[1,1]]))[0][0].total'),1800);
+assert.equal(evaluate('draftStats(league.people,"2026-12-21",new Map([[0,0]]))[0][0].total'),0);
+assert(!evaluate('JSON.stringify(publicArchive())').includes('"id":'));
+assert(evaluate('healthRows([{source:"Nightly sync",occurred:1,summary:"Puzzle #150 · 2 players saved."}])').includes("Synced"));
+assert(evaluate('healthRows([{source:"Reminders",occurred:1,summary:"No DMs sent."}])').includes("No DMs"));
+console.log('Awards, Lab, System and evolution passed');
