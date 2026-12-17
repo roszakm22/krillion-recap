@@ -856,7 +856,6 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 @media(max-width:800px){.grid,.stats{grid-template-columns:1fr 1fr}main{padding:16px}.top{flex-wrap:wrap}.row{flex-wrap:wrap}section,article{padding:14px}header small{max-width:46%;text-align:right}.micro{font-size:10px}article strong{font-size:23px}}
 @media(max-width:550px){.grid{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1}.stats{gap:8px}header b{font-size:17px;letter-spacing:1px}article small{font-size:11px}.detail .row{justify-content:flex-start;gap:14px 22px}.tag{font-size:10px}}
 
-.modes{margin:18px 0}.modes [aria-pressed=true],#explore[aria-expanded=true]{color:#041b2b;background:#50e3d7}
 #ocean .row{flex-wrap:wrap}#ocean input{accent-color:#47e8dc;max-width:100%}
 #terrain{width:100%;height:clamp(330px,48vw,510px);touch-action:none;cursor:grab;background:radial-gradient(ellipse at 48% 70%,#11364c,#040f20);border-radius:9px;margin:14px 0}
 .trenchTools{margin:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
@@ -1076,12 +1075,18 @@ body:has(dialog[open]){overflow:hidden}
 .formStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0;font:12px monospace}
 .formStats div{background:#102b3f;border-radius:8px;padding:12px;overflow-wrap:anywhere}
 .formStats b{display:block;font-size:22px;color:#57ebd7;margin-top:5px}
-#questions{margin-top:12px;border:1px solid #26465a;background:linear-gradient(110deg,#102b40,#091d2d);border-radius:12px}
-#questions summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-weight:650;padding:14px 16px;list-style:none}
-#questions summary::-webkit-details-marker{display:none}
-#questions summary:after{content:"+";color:#52e4d5;font:24px monospace}
-#questions[open] summary:after{content:"−"}
-#questionPreview{display:block;margin-top:3px}
+.fold{margin-top:12px;border:1px solid #26465a;background:linear-gradient(110deg,#102b40,#091d2d);border-radius:12px}
+.fold summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-weight:650;padding:14px 16px;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary:after{content:"+";color:#52e4d5;font:24px monospace}
+.fold[open] summary:after{content:"−"}
+.fold summary small{display:block;margin-top:4px;letter-spacing:0}
+.foldBody{padding:0 16px 16px}
+.foldBody .row{flex-wrap:wrap}
+#miniBars{margin-left:auto;width:clamp(64px,21vw,146px);flex-shrink:0}
+#miniBars svg{display:block;width:100%;height:36px}
+#pick{font-size:16px;max-width:100%}
+@media(max-width:420px){.fold summary{padding:13px 10px;font-size:14px}.fold summary small{font-size:11px}.foldBody{padding:0 10px 12px}}
 #questionChart{padding:0 16px 15px}
 #questionChart select{font-size:16px}
 .difficulty,.healthLine{display:flex;align-items:center;gap:10px;border-bottom:1px solid #20384a;padding:10px 0}
@@ -1100,7 +1105,7 @@ body:has(dialog[open]){overflow:hidden}
  #leaguePanel{margin-top:8px}#leaguePanel .standing{min-height:60px}
  #leaguePanel select,.trenchTools select,#opponent,#pick,#sort{font-size:16px;max-width:100%}
  .prizes{gap:7px}.prizes article{padding:10px}.prizes article strong{font-size:18px}
- .prizes button,.syncControls button,.modes button,#replay,#motion,#grow{min-height:40px}
+ .prizes button,.syncControls button,#replay,#motion,#grow{min-height:40px}
  .healthLine b{font-size:12px}
  #profileBody{padding:12px}#profile .metrics div{min-width:0;padding:8px 6px;overflow-wrap:anywhere}
  #profile .metrics small{font-size:10px}#profile .metrics b{font-size:17px}
@@ -1165,14 +1170,23 @@ if (playIntro()) {
 <div id="homeBoard">
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
-<details id="questions">
+<details class="fold" id="distribution">
+ <summary><span>Score distribution<small id="meanPreview"></small></span><span id="miniBars" aria-hidden="true"></span></summary>
+ <div class="foldBody"><div class="row"><small id="sample"></small><select id="pick" aria-label="Highlight player"></select></div>
+ <div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></div>
+</details>
+<details class="fold" id="questions">
  <summary><span>Question difficulty<small id="questionPreview"></small></span></summary>
  <div id="questionChart"></div>
 </details>
-<div class="row modes"><div><button id="oceanMode">Ocean</button> <button id="oldMode">Classic</button></div><button id="explore" aria-expanded="false">◇ The Trench</button></div>
-<div id="ocean" hidden>
-<section id="depths" hidden>
-<div class="row"><h2>The Trench</h2><button id="surface">Close ×</button></div>
+<section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
+<input type="range" id="clock" aria-label="Race timeline" min="0" step="0.001">
+<div id="pool"></div><small>Lanes move with the standings. Tied swimmers share a rank. Tap a lane for stats.</small></section>
+<section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
+<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a swimmer for stats. Creatures evolve at 2, 4, 6 and 8 qualifying badges. Status shows today’s activity.</small></section>
+<details class="fold" id="depths">
+<summary><span>The Trench<small>Explore score history in 3D</small></span></summary>
+<div class="foldBody">
 <div class="trenchTools">
 <label>Landscape<select id="land"><option value="dist">Score distribution</option><option value="rare">Rarity</option><option value="players">Players</option><option value="rank">Rankings</option></select></label>
 <label>Smoothing<select id="blurLevel"><option>Raw</option><option>Light</option><option selected>Medium</option><option>Heavy</option></select></label>
@@ -1189,18 +1203,8 @@ if (playIntro()) {
 </div>
 <div class="row"><button id="grow">▶ Replay</button><input type="range" id="timeline" min="1" value="1" aria-label="Puzzle history"><b class="teal" id="through"></b></div>
 <div class="row"><small id="readout" role="status"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
-</section>
-<section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
-<input type="range" id="clock" aria-label="Race timeline" min="0" step="0.001">
-<div id="pool"></div><small>Lanes move with the standings. Tied swimmers share a rank. Tap a lane for stats.</small></section>
-<section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
-<div id="tank"></div><div class="legend" id="scale"></div><small>Tap a swimmer for stats. Creatures evolve at 2, 4, 6 and 8 qualifying badges. Status shows today’s activity.</small></section>
-</div>
-<div id="classic">
-<section><div class="row"><div><h2>Score distribution</h2><small id="sample"></small></div><select id="pick" aria-label="Highlight player"></select></div><div id="plot" class="plot"></div><div class="legend" id="legend"></div><div id="detail" class="detail"></div></section>
-<div class="row"><div><h2>Player status</h2><small>Ranked by total points · Select a player for all-time stats</small></div><select id="sort" aria-label="Order players"><option>Most points</option><option>Best average</option><option>First name</option></select></div>
-<div id="cards" class="grid"></div><div id="tiers" class="legend tiers"></div>
-</div></div><footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
+</div></details>
+</div><footer>Central time · History since Dec 11, 2026. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="audit" aria-labelledby="auditHeading">
 <header><div><h2 id="auditHeading">Audit log</h2><small>Central time · Last 500 events within 30 days</small></div>
@@ -1270,7 +1274,6 @@ $('closeAudit').onclick = () => $('audit').close();
 $('auditFilter').onchange = renderEvents;
 $('readAudit').onclick = readEvents;
 
-$('tiers').innerHTML=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion','Unknown'].map((t,i)=>'<span style="color:'+colors[i]+'">■ '+t+'</span>').join('');
 function loadDashboard() {
  today=data.today;
  players=data.players;
@@ -1734,26 +1737,32 @@ function draw(){
  const stats=[['Group activity',!isFinite(gap)?'No data':gap>=4?'Asleep':gap>=2?'Quiet':'Active',isFinite(gap)?'Last score · '+date(ranked.find(p=>p.gap===gap).last):'Waiting for scores'],['Today’s players',count+' / '+data.size,fmt(100*count/data.size)+'% participation'],['Mean score',fmt(avg(all)),tabs[range].textContent],['Best score',all.length?Math.max(...all):'—',all.length?ranked.filter(p=>p.scores.includes(Math.max(...all))).map(p=>p.label).join(', '):'No scores']];
  $('stats').innerHTML=stats.map(([a,b,c],i)=>'<article><div class="micro">'+a+'</div><strong class="'+(!i?'teal':'')+'">'+b+'</strong><small>'+c+'</small></article>').join('');
  if(selected<0&&ranked.length)selected=ranked[0].id;
+ histogramPlayers=ranked;histogramScores=all;
+ showHistogram();
+ if(typeof renderOcean==='function')renderOcean(ranked,high);
+}
+let histogramPlayers=[],histogramScores=[];
+function showHistogram(){
+ const all=histogramScores,p=histogramPlayers.find(q=>q.id===selected);
  $('pick').value=selected;
- const p=ranked.find(p=>p.id===selected);
- $('sample').textContent=all.length+' scores · '+ranked.filter(p=>p.games.length).length+' players · 50-point bins';
+ $('meanPreview').textContent=all.length?'Group average · '+fmt(avg(all))+' pts':'No scores yet';
+ $('sample').textContent=all.length+' scores · '+histogramPlayers.filter(q=>q.games.length).length+' players · 50-point bins';
  $('legend').innerHTML='';$('detail').hidden=!p;
+ $('miniBars').innerHTML='';
  if(!all.length)$('plot').innerHTML='<div class="empty">No scores recorded for this period yet.</div>';
  else chart(all,p);
- if(p) detail(p);
- const order=$('sort').selectedIndex;
- $('cards').innerHTML=[...ranked].sort((a,b)=>order===2?a.label.localeCompare(b.label):order===1?(b.mean??-1)-(a.mean??-1):0).map(q=>{
-  const rank=1+ranked.filter(a=>a.total>q.total).length,played=q.games.length;
-  const parts=colors.slice(0,6).map((_,i)=>sum(q.games.map(g=>g[i+3])));parts.push(q.total-sum(parts));
-  return '<button class="player" aria-haspopup="dialog" aria-pressed="'+(q.id===selected)+'" data-id="'+q.id+'"><div class="row"><b><span class="rank" style="color:'+(['#ffcd68','#ccd8e5','#e79960'][rank-1]&&played?['#ffcd68','#ccd8e5','#e79960'][rank-1]:'#8ea7bc')+'">'+(played?'#'+rank:'—')+'</span>'+q.label+'</b><span class="tag '+(!q.gap?'teal':q.gap>=4?'pink':'')+'">● '+(!q.last?'No scores':!q.gap?'Submitted':q.gap>=4?'Inactive':'Pending')+'</span></div><div class="bar">'+parts.map((v,i)=>'<i style="width:'+100*v/high+'%;background:'+colors[i]+'"></i>').join('')+'</div><div class="row"><strong>'+ (played?q.total.toLocaleString():'—')+' <small>pts</small></strong><small>'+fmt(q.mean)+' avg · '+played+' plays</small></div><small>'+(q.last?'Last score · '+date(q.last):'No recorded scores')+'</small></button>';
- }).join('');
- if(typeof renderOcean==='function')renderOcean(ranked,high);
+ if(p)detail(p);
 }
 function chart(scores,p){
  const w=Math.max(240,$('plot').clientWidth), h=184, right=w-18;
  const max=Math.max(700,Math.min(1000,Math.ceil(Math.max(...scores)/50)*50)),x=v=>18+Math.min(max,v)/max*(w-36);
  const bins=Array(max/50).fill(0);scores.forEach(v=>bins[Math.min(bins.length-1,Math.floor(v/50))]++);
  const peak=Math.max(...bins),y=n=>h-137*n/peak;
+ const mean=avg(scores);
+ $('miniBars').innerHTML='<svg viewBox="0 0 '+bins.length*8+' 36" preserveAspectRatio="none">'+bins.map((n,i)=>{
+  const height=30*n/peak;
+  return '<rect x="'+i*8+'" y="'+(34-height)+'" width="6" height="'+height+'" rx="1" fill="#53e4d3"/>';
+ }).join('')+'<path stroke="#ffcf79" stroke-width="2" d="M'+(mean/max*bins.length*8)+' 1V36"/></svg>';
  let svg='<svg role="img" aria-label="Score counts by 50-point interval" width="'+w+'" height="212" font-family="monospace" font-size="11" fill="#9cb8c9"><defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#35dbe8" stop-opacity=".38"/><stop offset="1" stop-color="#35dbe8" stop-opacity=".02"/></linearGradient></defs>';
  for(let i=0;i<=max;i+=w<440?200:100)svg+='<path d="M'+x(i)+' 36V184" stroke="#183747"/><text text-anchor="middle" x="'+x(i)+'" y="202">'+i+'</text>';
  let line='M18 184';
@@ -1796,8 +1805,8 @@ function detail(p){
  $('detail').innerHTML='<div class="row"><b class="pink">'+p.label+'</b>'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+(a.length>1?'<svg viewBox="0 0 125 40"><title>Scores in order · '+a.join(', ')+'</title><polyline fill="none" stroke="#47e8dc" stroke-width="2" points="'+points+'"/></svg>':'')+'</div>';
 }
 tabs.forEach((b,i)=>b.onclick=()=>{range=i;draw()});
-$('sort').onchange=draw;
-$('pick').onchange=()=>{selected=+$('pick').value;draw()};
+$('distribution').ontoggle=()=>{if($('distribution').open)showHistogram()};
+$('pick').onchange=()=>{selected=+$('pick').value;showHistogram()};
 // Profiles always use the complete score history, even from a filtered card.
 function profileContent(player){
  const games=player.games;
@@ -1911,15 +1920,10 @@ $('profileBody').onchange=e=>{
 const profile=$('profile');
 $('profileClose').onclick=()=>profile.close();
 profile.onclick=e=>{if(e.target===profile)profile.close()};
-profile.onclose=()=>{if(returnTo){returnTo.focus({preventScroll:true});returnTo=null;return}const card=($('classic')?.hidden?$('tank'):$('cards')).querySelector('[data-id="'+selected+'"]');if(card)card.focus({preventScroll:true})};
-$('cards').onclick=e=>{
- const card=e.target.closest('button');
- if(!card)return;
- openPlayer(+card.dataset.id);
-};
+profile.onclose=()=>{returnTo?.focus({preventScroll:true});returnTo=null};
 function openPlayer(id){
  selected=id;
- if(leaguePage==='Dashboard')draw();
+ if(leaguePage==='Dashboard')showHistogram();
  $('profileName').textContent=players[selected].label;
  $('profileBody').innerHTML=profileContent(players[selected]);
  if(document.createElement&&$('collectible')){
@@ -1940,26 +1944,11 @@ function openPlayer(id){
 };
 // Dashboard-only views. Never call the sync or messaging endpoints.
 function mountOcean(){
- let classic=false, frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
- try{ classic=localStorage.getItem('krillionView')==='classic' }catch{}
+ let frozen=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let frame, history=[], school=[], offset=0, plotPoints=[];
  const shades=['#acd2e7','#3adcfb','#ff716e','#b596ff','#ffcc56'];
  const tint=v=>v==null?'#849cb1':shades[v<=150?0:v<=250?1:v<=350?2:v<450?3:4];
- const mode=old=>{
-  classic=old;
-  $("classic").hidden=!old;
-  try{localStorage.setItem('krillionView',old?'classic':'ocean')}catch{}
-  draw();
- };
- $('oldMode').onclick=()=>mode(true);
- $('oceanMode').onclick=()=>mode(false);
- $('explore').onclick=()=>{
-  if(classic)mode(false);
-  $('depths').hidden=!$('depths').hidden;
-  $('explore').setAttribute('aria-expanded',!$('depths').hidden);
-  terrain();
- };
- $('surface').onclick=$('explore').onclick;
+ $('depths').ontoggle=terrain;
  function animate(){
   $('tank').classList.toggle('still',frozen);
   $('motion').textContent=frozen?'Resume':'Pause';
@@ -2177,7 +2166,7 @@ function mountOcean(){
   return 'rgb('+palette[i].map((a,k)=>Math.round(a+(palette[i+1][k]-a)*(q-i))).join(',')+')';
  }
  function terrain(){
-  if(classic||$('depths').hidden){halt();return}
+  if(leaguePage!=='Dashboard'||!$('depths').open){halt();return}
   const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,2);
   canvas.width=w*r;canvas.height=h*r;
   const ctx=canvas.getContext('2d');ctx.scale(r,r);
@@ -2324,15 +2313,11 @@ function mountOcean(){
  };
  $('pool').onclick=$('tank').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
-  stop();$('cards').querySelector('[data-id="'+b.dataset.id+'"]').click();
+  stop();returnTo=b;openPlayer(+b.dataset.id);
  };
  return (ranked,high)=>{
   stop();
   if(!ranked){halt();return}
-  $('ocean').hidden=classic;$('classic').hidden=!classic;
-  $('oldMode').setAttribute('aria-pressed',classic);$('oceanMode').setAttribute('aria-pressed',!classic);
-  $('explore').setAttribute('aria-expanded',!classic&&!$('depths').hidden);
-  if(classic){halt();$('depths').hidden=true;return}
   school=ranked;
   history=[...new Set(school.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
   halt();timeline.max=Math.max(1,history.length);timeline.value=timeline.max;

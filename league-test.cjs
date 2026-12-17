@@ -87,3 +87,14 @@ evaluate('showQuestions("154")');
 assert.match(nodes.questionPreview.textContent,/#154 .*Q3, Q4/);
 assert.equal(nodes.questionChart.innerHTML.match(/class="difficulty"/g).length,7);
 console.log('Question card passed');
+const chartContext=context;vm.runInNewContext("let selected=0,range=2",context);nodes.plot={clientWidth:300};
+vm.runInNewContext(src.slice(src.indexOf('let histogramPlayers='),src.indexOf('tabs.forEach((b,i)=>b.onclick'))+
+ ';histogramPlayers=[{label:"A",id:0,games:[],scores:[100],mean:100}];histogramScores=[100,200];showHistogram()',chartContext);
+assert.match(nodes.meanPreview.textContent,/150 pts/);
+assert.equal(nodes.miniBars.innerHTML.match(/<rect/g).length,14);
+assert.match(nodes.legend.innerHTML,/A mean 100/);
+vm.runInNewContext('histogramPlayers=[];histogramScores=[];showHistogram()',chartContext);
+assert.equal(nodes.miniBars.innerHTML,'');
+assert.match(nodes.plot.innerHTML,/No scores/);
+assert(!src.includes('krillionView'));
+console.log('Unified histogram passed');
