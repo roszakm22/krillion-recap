@@ -1117,6 +1117,41 @@ body:has(dialog[open]){overflow:hidden}
  .trenchTools.sliders label:first-child{grid-column:auto}
 }
 @media(max-width:350px){.prizes{grid-template-columns:1fr}#profile .metrics{grid-template-columns:1fr 1fr}}
+#leaguePanel:has(.hud){padding:clamp(10px,2.6vw,26px);border:1px solid #24647a;background:radial-gradient(ellipse at 16% 40%,#06314888,transparent 57%),linear-gradient(#28608016 1px,transparent 1px) 0 0/26px 26px,linear-gradient(90deg,#28608016 1px,transparent 1px) 0 0/26px 26px,#041322;box-shadow:inset 0 0 30px #08789b20}
+.hud{font-variant-numeric:tabular-nums;color:#e0faff}
+.hudHead,.hudFoot,.channelLog,.pulseTitle,.ruler{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hudHead,.hudFoot{flex-wrap:wrap}
+.hudHead span,.hudLabel,.pulseTitle,.ruler{font:600 11px/1.5 monospace;letter-spacing:1.6px;text-transform:uppercase;color:#6de9ff}
+.hudHead span{color:#ffbf76;font-size:10px}
+.hudHead h2{font:700 clamp(18px,3vw,29px)/1.2 system-ui;margin:4px 0;letter-spacing:1px;text-transform:uppercase;color:#eafcff;text-shadow:0 0 16px #30cfff77}
+.hud button{background:#06293b;border:1px solid #3989a2;color:#94f6ff;border-radius:4px;padding:10px;font-size:13px}
+.hud button:hover,.hud button:focus-visible{color:white;background:#12536b;box-shadow:0 0 14px #35ecff30}
+.hudGrid{display:grid;grid-template-columns:1fr 1.08fr;gap:16px;margin:18px 0}
+.hud .core,#healthLog{min-width:0;padding:clamp(12px,2vw,22px);background:linear-gradient(#60deff,#60deff) left top/34px 2px no-repeat,linear-gradient(#60deff,#60deff) right bottom/34px 2px no-repeat,#031725bb;border:1px solid #1e5165}
+.hud .core{display:flex;align-items:center;justify-content:space-between;flex-direction:column;text-align:center}
+.hud small{display:block;color:#9dbdcd;font:12px/1.5 monospace}
+.reactor{position:relative;width:min(100%,352px);margin:12px auto;display:grid;place-items:center;background:radial-gradient(circle,#0a283d 27%,#02ceff35 36%,#0085c122 51%,transparent 69%)}
+.reactor svg{display:block;width:100%;filter:drop-shadow(0 0 3px #29eaff55)}
+.reactor>div{position:absolute;display:grid;gap:4px}
+.reactor strong{font:700 clamp(24px,6vw,39px)/1 system-ui;color:white;letter-spacing:-1px;text-shadow:0 0 15px #4deaff99}
+.reactor span{font:600 13px monospace;color:#84edff}
+.powerArc{filter:drop-shadow(0 0 5px #36eaff)}
+@media(prefers-reduced-motion:no-preference){.reactor .rotor{transform-origin:150px 150px;animation:spinHud 48s linear infinite}}
+@keyframes spinHud{to{transform:rotate(360deg)}}
+.readouts{width:100%;display:grid;grid-template-columns:repeat(3,1fr);margin:8px 0 16px;border-block:1px solid #225064;padding:12px 0}
+.readouts b{font:600 21px monospace;color:#92f6ff}
+.readouts div+div{border-left:1px solid #225064}
+.channelLog{--tone:#86e1ff;position:relative;font:600 14px/1.5 system-ui;padding:10px 0 10px 15px;border-bottom:1px solid #194053}
+.channelLog:before{content:"";position:absolute;left:0;width:4px;height:18px;background:var(--tone);box-shadow:0 0 8px var(--tone)}
+.channelLog>div:last-child{text-align:right}
+.channelLog b{color:var(--tone)}
+.channelLog.ok{--tone:#5bf9ca}.channelLog.safe{--tone:#ffbe6d}.channelLog.alert{--tone:#ff8393}.channelLog.dim{--tone:#99afbf}
+.pulseTitle{margin:16px 0 8px}.pulseTitle b{color:#ffbe6d}
+.signal{display:flex;align-items:end;gap:4px;height:40px;background:repeating-linear-gradient(#367da033 0 1px,transparent 1px 13px)}
+.signal i{flex:1;background:linear-gradient(#9ffaff,#0880b3);box-shadow:0 0 5px #02bdff66}
+.ruler{color:#8cb2c6;font-size:10px;margin-top:4px}
+.hudFoot small{flex:1 1 300px;max-width:540px}
+@media(max-width:760px){.hudGrid{grid-template-columns:1fr;gap:12px;margin:12px 0}.reactor{max-width:266px}.hudHead button{font-size:12px;padding:9px 7px}.channelLog{font-size:13px;padding-left:11px}.hud small{font-size:11px}.hudHead span{letter-spacing:1px}}
 </style>
 <div id="diveIntro" aria-hidden="true">
   <div class="oceanCurtain">
@@ -1536,30 +1571,67 @@ function showQuestions(selected){
   rows.map(({num,mean})=>'<div class="difficulty"><b>Q'+num+'</b><div><i style="width:'+mean+'%"></i></div><strong>'+fmt(mean)+'</strong></div>').join('')+
   '<small>Average points per question, lowest first. A low average can mean missed questions or common answers.</small>';
 }
+function reactor(count,size){
+ const pct=size?Math.min(100,Math.round(100*count/size)):0;
+ const arc=(r,width,color,dash='',extra='')=>'<circle cx="150" cy="150" r="'+r+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-dasharray="'+(dash||'none')+'" '+extra+'/>';
+ const spokes=Array.from({length:12},(_,i)=>'<path transform="rotate('+30*i+' 150 150)" d="M139 60 L161 60 157 76 143 76Z" fill="#7cf4ff" opacity=".65"/>').join('');
+ return '<div class="reactor"><svg viewBox="0 0 300 300" aria-hidden="true">'+
+  arc(145,1,'#257890')+arc(139,6,'#4eb7d4','1.6 5.68')+
+  '<g class="rotor">'+arc(128,3,'#67eaff','108 9 8 9')+arc(119,1,'#448cab','24 7')+'</g>'+
+  arc(108,10,'#143d51')+arc(108,10,'#57f4ff',pct+' '+(100-pct),'pathLength="100" transform="rotate(-90 150 150)" class="powerArc"')+
+  arc(108,11,'#071b2c','1.5 9.81')+arc(96,1,'#63e0ed')+spokes+arc(67,2,'#6dfaff')+
+  '<path d="M3 150h20m254 0h20M150 3v20m0 254v20" stroke="#ffbd64" stroke-width="3"/></svg>'+
+  '<div><strong>'+(size?pct+'%':'—')+'</strong><span>'+count+' / '+size+'</span></div></div>';
+}
 function healthMarkup(){
- const count=sum(players.map(p=>p.games.length));
- const details=[['Saved results',count],['Puzzles',league.games.length],['Roster',data.size??players.length]];
- return '<div class="metrics">'+details.map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div>'+
-  '<p><small>'+($('sync').textContent||'Last score sync unavailable')+'</small></p>'+
-  '<div class="row"><h3>Recent activity</h3><button id="reloadHealth">Refresh log</button></div>'+
-  '<div id="healthLog" role="status">Reading audit history…</div>'+
-  '<p><small>Central time · Reminders 11:30 AM with an 11:40 backup · Recap noon · Monday podium 8 AM · Silent sync 10:45 PM. A missing report can mean a skipped or interrupted flow. Open Audit for details.</small></p>'+
-  '<h3>Score archive</h3><p><small>Download this dashboard snapshot with first names, puzzle dates, scores, tier totals and verified question averages. It excludes private Teams identifiers and messages.</small></p><button id="scoreExport">Download scores ↓</button>';
+ const count=players.filter(p=>p.games.some(g=>g[0]===today)).length;
+ const stats=[['Saved scores',sum(players.map(p=>p.games.length))],['Puzzles',league.games.length],['Roster',data.size??players.length]];
+ return '<div class="hud"><div class="hudHead"><div><span>MSOE &nbsp; // &nbsp; SWIM &amp; DIVE</span><h2>System control</h2></div><button id="reloadHealth">↻ Refresh log</button></div>'+
+  '<div class="hudGrid"><div class="core"><div class="hudLabel">Today’s participation</div>'+reactor(count,data.size??players.length)+
+  '<div class="readouts">'+stats.map(([label,v])=>'<div><b>'+v.toLocaleString()+'</b><small>'+label+'</small></div>').join('')+'</div>'+
+  '<small>'+($('sync').textContent||'Last score sync unavailable')+'</small></div>'+
+  '<div id="healthLog" role="status">Reading audit history…</div></div>'+
+  '<div class="hudFoot"><small>Central time · Latest reported events. Refresh log only reads the audit. Score downloads include first names and public stats.</small>'+
+  '<div><button id="inspectLog">Full audit</button> <button id="scoreExport">↓ Scores JSON</button></div></div></div>';
 }
 function healthRows(events){
- const sources=['Nightly sync','Force update','Reminders','Group chat','Weekly podium'];
- return sources.map(source=>{
-  const items=events.filter(e=>e.source===source);
-  const latest=items[0],sent=source==='Reminders'&&items.find(e=>e.summary.includes('DM sent ·'));
-  const stamp=e=>new Date(e.occurred).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  const msg=latest?.summary||'';
-  const label=!latest?'No report':/DM failed|timed out|unavailable|connection missing|failed|invalid|HTTP [45]/i.test(msg)?'Check audit':
-   /DM sent ·/.test(msg)?'DMs accepted':/No DMs sent|DM loop skipped/.test(msg)?'No DMs':
-   /Skipped|already claimed/i.test(msg)?'Skipped':/players saved/.test(msg)?'Synced':
-   /Teams accepted/.test(msg)?'Accepted':/Awaiting Teams/.test(msg)?'Check started':'Logged';
-  return '<div class="healthLine"><span>'+source+'<small>'+(latest?stamp(latest):'Last 500 events · 30 days')+'</small>'+
-   (sent&&sent!==latest?'<small>Last DM report · '+stamp(sent)+'</small>':'')+'</span><b class="'+(label==='Check audit'?'pink':'teal')+'">'+label+'</b></div>';
- }).join('');
+ const zone={timeZone:'America/Chicago'};
+ const day=new Intl.DateTimeFormat('en-CA',{...zone,year:'numeric',month:'2-digit',day:'2-digit'});
+ const hour=new Intl.DateTimeFormat('en-GB',{...zone,hourCycle:'h23',hour:'2-digit',minute:'2-digit'});
+ const stamp=e=>e?new Date(e.occurred).toLocaleString('en-US',{...zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'No recent report';
+ const reports=events.slice().sort((a,b)=>b.occurred-a.occurred);
+ const reminders=reports.filter(e=>e.source==='Reminders');
+ const primary=reminders.find(e=>hour.format(e.occurred)>='11:30'&&hour.format(e.occurred)<'11:40');
+ const backup=reminders.find(e=>hour.format(e.occurred)>='11:40'&&hour.format(e.occurred)<'12:00');
+ const group=reports.find(e=>e.source==='Group chat'||e.source==='Daily recap');
+ const latest=source=>reports.find(e=>e.source===source);
+ function channel(name,schedule,event,backupSlot=false){
+  const msg=event?.summary||'';
+  const claimed=backupSlot&&event&&reminders.some(e=>day.format(e.occurred)===day.format(event.occurred)&&
+   e.occurred<=event.occurred&&event.occurred-e.occurred<120000&&e.summary.includes('already claimed'));
+  const names=msg.split(String.fromCharCode(10)).find(line=>line.startsWith('DM sent ·'))?.split('·')[1]?.trim();
+  let label='Logged',tone='ice';
+  if(!event){label='No report';tone='dim'}
+  else if(/failed|timed out|unavailable|connection missing|invalid|incomplete|HTTP [45]/i.test(msg)){label='Check audit';tone='alert'}
+  else if(names){label=(names.includes(',')?names.split(',').length+' DMs':'1 DM')+' accepted';tone='ok'}
+  else if(claimed){label='Duplicate blocked';tone='safe'}
+  else if(/No DMs sent|DM loop skipped/.test(msg))label='No DMs';
+  else if(/Skipped|already claimed/i.test(msg))label='Skipped';
+  else if(/players saved/.test(msg)){label='Synced';tone='ok'}
+  else if(/Teams accepted/.test(msg)){label='Accepted';tone='ok'}
+  else if(/Awaiting Teams/.test(msg))label='Check started';
+  else if(/Prepared/.test(msg))label='Cards ready';
+  return '<div class="channelLog '+tone+'"><div>'+name+'<small>'+schedule+'</small></div><div><b>'+label+'</b><small>'+stamp(event)+'</small></div></div>';
+ }
+ const bins=Array(24).fill(0);
+ for(const e of reports)if(day.format(e.occurred)===today)bins[Number(hour.format(e.occurred).slice(0,2))]++;
+ const peak=Math.max(1,...bins);
+ return '<div class="hudLabel">Flow reports &nbsp; // &nbsp; CT</div>'+
+  channel('Reminders','11:30 AM',primary)+channel('Backup check','11:40 AM',backup,true)+
+  channel('Group recap','12:00 PM',group)+channel('Nightly sync','10:45 PM',latest('Nightly sync'))+
+  channel('Podium sync','Mon · 8 AM',latest('Weekly podium'))+channel('Force update','On demand',latest('Force update'))+
+  '<div class="pulseTitle">Today’s audit events <b>'+sum(bins)+'</b></div><div class="signal">'+bins.map((v,i)=>'<i title="'+i+':00 · '+v+' events" style="height:'+Math.max(4,100*v/peak)+'%;opacity:'+(v?1:.25)+'"></i>').join('')+'</div>'+
+  '<div class="ruler"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
 }
 async function loadHealth(){
  const log=$('healthLog');
@@ -1700,7 +1772,7 @@ function leagueView(){
    body=podium(people,board)+rankedRows(active.filter(q=>board.has(q.id)),q=>board.get(q.id),(q,r)=>row(q,r,q.games.filter(g=>g[0]>=term.start&&g[0]<=term.end).length+' plays',board.get(q.id).toLocaleString(),r===1?(live?'Leading':'Champion'):'pts'));
   }
  }
- panel.innerHTML='<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
+ panel.innerHTML=leaguePage==='System'?body:'<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
  if(leaguePage==='System')loadHealth();
 }
 $('questionChart').onchange=e=>{
@@ -1719,6 +1791,7 @@ $('leaguePanel').onchange=e=>{
 };
 $('leaguePanel').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.id==='inspectLog'){$('openAudit').click();return}
  if(b.id==='reloadHealth'){loadHealth();return}
  if(b.id==='scoreExport'){exportScores();return}
  if(b.dataset.rank){rankBy=b.dataset.rank;leagueView();return}

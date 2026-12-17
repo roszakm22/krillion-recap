@@ -67,7 +67,7 @@ assert.equal(evaluate('formStats(league.people[0]).drop'),null);
 assert.equal(evaluate('difficulty({count:2,totals:[60,80,0,20,40,100,160]})[0].num'),3);
 assert(!evaluate('JSON.stringify(publicArchive())').includes('"id":'));
 assert(evaluate('healthRows([{source:"Nightly sync",occurred:1,summary:"Puzzle #150 · 2 players saved."}])').includes("Synced"));
-assert(evaluate('healthRows([{source:"Reminders",occurred:1,summary:"No DMs sent."}])').includes("No DMs"));
+assert(evaluate('healthRows([{source:"Reminders",occurred:1797528628466,summary:"No DMs sent."}])').includes("No DMs"));
 console.log('Awards, System and evolution passed');
 
 const split=buildLeague([{id:0,label:'A',games:[
@@ -98,3 +98,12 @@ assert.equal(nodes.miniBars.innerHTML,'');
 assert.match(nodes.plot.innerHTML,/No scores/);
 assert(!src.includes('krillionView'));
 console.log('Unified histogram passed');
+context.reports=[
+ {source:'Reminders',occurred:1797528628466,summary:'Read 50 chat messages.\nDM sent · A, B, C, D, E, F'},
+ {source:'Reminders',occurred:1797529201810,summary:'Skipped #155. A reminder run already claimed this puzzle.'},
+ {source:'Reminders',occurred:1797529202341,summary:'DM loop skipped.\nNo DMs sent.'}
+];
+const systemLog=evaluate('healthRows(reports)');
+assert.match(systemLog,/Reminders.*6 DMs accepted.*Backup check.*Duplicate blocked/);
+assert(evaluate('reactor(3,4)').includes('75%'));
+assert(!evaluate('reactor(0,0)').includes('NaN'));
