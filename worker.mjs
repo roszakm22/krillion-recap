@@ -829,13 +829,14 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 #clock{width:100%;margin:14px 0}
 #pool{perspective:900px;background:#061629;padding:6px 0;margin-bottom:10px;border-radius:8px;overflow:hidden}
 .lane{display:grid;width:100%;grid-template-columns:minmax(88px,15%) 1fr minmax(49px,9%);align-items:center;padding:0 6px;border:0;border-radius:0;background:transparent;color:#def7ff;text-align:right;font:600 13px monospace;height:31px}
+.lane{background:#061629;font-variant-numeric:tabular-nums}
 .lane .place{display:inline-block;width:2.2em;color:var(--ink);font-weight:700}
 .lane:hover,.lane:focus-visible{background:#204c60;outline-offset:-2px}
 .lane b{text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.water{position:relative;height:100%;margin:0 6px;border-right:3px dashed #fff9;background:repeating-linear-gradient(90deg,#acefff20 0 1px,transparent 1px 10%),linear-gradient(#06405f,#086081 56%,#064969);transform:skewX(-8deg)}
+.water{container-type:inline-size;position:relative;height:100%;margin:0 6px;border-right:3px dashed #fff9;background:repeating-linear-gradient(90deg,#acefff20 0 1px,transparent 1px 10%),linear-gradient(#06405f,#086081 56%,#064969);transform:skewX(-8deg)}
 .water:before{content:"";position:absolute;inset:0 0 auto;height:3px;background:repeating-linear-gradient(90deg,#ff657f 0 6px,#08283f 6px 8px,#ffbd70 8px 14px,#08283f 14px 16px);opacity:.65}
-.wake{position:absolute;left:0;top:7px;height:20px;background:linear-gradient(90deg,transparent,var(--ink));clip-path:polygon(0 0,75% 18%,60% 35%,100% 42%,100% 66%,70% 93%,79% 71%,0 100%);opacity:.68}
-.racer{position:absolute;width:30px;height:22px;top:4px;filter:drop-shadow(0 3px 0 #002948)}
+.wake{position:absolute;width:100%;transform-origin:left;left:0;top:7px;height:20px;background:linear-gradient(90deg,transparent,var(--ink));clip-path:polygon(0 0,75% 18%,60% 35%,100% 42%,100% 66%,70% 93%,79% 71%,0 100%);opacity:.68}
+.racer{position:absolute;left:0;width:30px;height:22px;top:4px;filter:drop-shadow(0 3px 0 #002948)}
 .running .stroke{transform-origin:18px 10px;animation:stroke .64s linear infinite}
 @keyframes stroke{to{transform:rotate(360deg)}}
 #tank{isolation:isolate;position:relative;overflow:hidden;border-radius:10px;margin:16px 0;background:repeating-linear-gradient(#0001 0 1px,transparent 1px 4px),linear-gradient(114deg,transparent 7%,#89fff616 7% 11%,transparent 11% 14%,#89fff610 14% 22%,transparent 22% 54%,#89fff611 54% 64%,transparent 64%),radial-gradient(ellipse at 35% 0,#167d92,transparent 60%),linear-gradient(#0b536b,#092a47 51%,#050f24);border-top:3px solid #48cfc7}
@@ -1058,7 +1059,7 @@ if (playIntro()) {
 <div class="row"><small id="readout" role="status"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
 </section>
 <section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
-<input type="range" id="clock" aria-label="Race timeline" min="0" step="0.01">
+<input type="range" id="clock" aria-label="Race timeline" min="0" step="0.001">
 <div id="pool"></div><small>Lanes move with the standings. Tied swimmers share a rank. Tap a lane for stats.</small></section>
 <section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
 <div id="tank"></div><div class="legend" id="scale"></div><small>Tap a krill for stats. Status shows today’s activity.</small></section>
@@ -1448,75 +1449,99 @@ function mountOcean(){
   const lanes=school.filter(p=>p.games.length);
   pool.innerHTML=lanes.length?'':'<div class="empty">No scores yet for this period.</div>';
   const ids=[...new Set(lanes.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
-  const entries=lanes.map(p=>{
+  const entries=lanes.map((p,index)=>{
    const lane=document.createElement('button');
    lane.className='lane';lane.dataset.id=p.id;
    lane.innerHTML='<b><span class="place"></span>'+p.label+'</b><span class="water"><i class="wake"></i><svg class="racer" viewBox="0 0 30 22" shape-rendering="crispEdges"><path fill="#baffff" d="M0 9h6v2H0zm2 6h9v2H2z"/><path fill="var(--ink)" d="M5 12h5V9h10V6h7v7h-6v2H5z"/><path fill="#031527" d="M24 9h4v2h-4z"/><path class="stroke" fill="#ffe6c2" d="M16 10V4h7v3h-4v3z"/></svg></span><strong style="color:var(--ink)"></strong>';
    pool.append(lane);
    const totals=[0],scores=new Map(p.games.map(g=>[g[2],g[1]]));
    for(const id of ids)totals.push(totals.at(-1)+(scores.get(id)||0));
-   return {lane,totals,p,place:lane.querySelector('.place'),points:lane.querySelector('strong'),
+   return {lane,totals,p,y:index,speed:0,target:index,place:lane.querySelector('.place'),points:lane.querySelector('strong'),
     wake:lane.querySelector('.wake'),sprite:lane.querySelector('svg')};
   });
   clock.max=ids.length;clock.value=ids.length;
   clock.disabled=$('replay').disabled=!ids.length;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  function paint(reset=false){
-   const v=+clock.value,k=Math.floor(v);
-   $('lap').textContent=(ids.length?(v?'Through #'+ids[Math.ceil(v)-1]:'At the blocks')+' · ':'')+tabs[range].textContent+' · '+entries.length+' swimmers';
+  // Critically damped motion carries velocity through consecutive overtakes.
+  // Keep the DOM in rank order, then offset each lane to its current visual position.
+  let glide=0,lastMove=0;
+  function position(e){
+   e.lane.style.transform='translate3d(0,'+((e.y-e.target)*100)+'%,0)';
+  }
+  function move(now){
+   glide=0;
+   if(!pool.contains(entries[0]?.lane))return;
+   const dt=Math.max(0,Math.min(.04,(now-lastMove)/1000));
+   lastMove=now;
+   let moving=false;
+   for(const e of entries){
+    if(e.y===e.target&&!e.speed)continue;
+    const distance=e.y-e.target,omega=9,decay=Math.exp(-omega*dt);
+    const impulse=e.speed+omega*distance;
+    const delta=(distance+impulse*dt)*decay-distance;
+    const limit=12*dt;
+    e.y+=Math.max(-limit,Math.min(limit,delta));
+    e.speed=Math.max(-12,Math.min(12,(e.speed-omega*impulse*dt)*decay));
+    if(reduced.matches||(Math.abs(e.y-e.target)<.002&&Math.abs(e.speed)<.03)){
+     e.y=e.target;e.speed=0;
+    }else moving=true;
+    position(e);
+   }
+   if(moving)glide=requestAnimationFrame(move);
+  }
+  function paint(v=+clock.value){
+   const k=Math.floor(v);
+   const lap=(ids.length?(v?'Through #'+ids[Math.ceil(v)-1]:'At the blocks')+' · ':'')+tabs[range].textContent+' · '+entries.length+' swimmers';
+   if($('lap').textContent!==lap)$('lap').textContent=lap;
    for(const e of entries){
     const a=e.totals[k],b=e.totals[k+1]??a;
-    e.val=Math.round(a+(b-a)*(v-k));
+    e.score=a+(b-a)*(v-k);
+    e.val=Math.round(e.score);
    }
-   // Keep the previous lane order on ties. At the blocks seed by the first puzzle.
-   const before=entries.slice();
-   entries.sort((a,b)=>reset?b.totals[1]-a.totals[1]||a.p.label.localeCompare(b.p.label):b.val-a.val);
-   if(reset||entries.some((e,i)=>before[i]!==e)){
-    const glide=!reset&&!reduced.matches&&typeof pool.animate==='function';
-    // Measure in-flight positions before retargeting a second overtake.
-    const tops=glide?entries.map(e=>e.lane.getBoundingClientRect().top):[];
+   entries.sort((a,b)=>v?b.val-a.val:b.totals[1]-a.totals[1]||a.p.label.localeCompare(b.p.label));
+   if(entries.some((e,i)=>e.target!==i)){
     const focused=document.activeElement;
-    for(const [i,e] of entries.entries()){
-     e.slide?.cancel();
+    entries.forEach((e,i)=>{
      if(pool.children[i]!==e.lane)pool.insertBefore(e.lane,pool.children[i]);
-    }
+     e.target=i;
+     if(reduced.matches){e.y=i;e.speed=0}
+     position(e);
+    });
     if(focused?.parentNode===pool&&document.activeElement!==focused)focused.focus({preventScroll:true});
-    if(glide){
-     const dest=entries.map(e=>e.lane.getBoundingClientRect().top);
-     entries.forEach((e,i)=>{
-      const dy=tops[i]-dest[i];
-      if(Math.abs(dy)>.5)e.slide=e.lane.animate([
-       {transform:'translateY('+dy+'px)'},{transform:'translateY(0px)'}
-      ],{duration:280,easing:'cubic-bezier(.2,.7,.3,1)'});
-     });
-    }
+    if(!glide&&!reduced.matches){lastMove=performance.now();glide=requestAnimationFrame(move)}
    }
    let rank=0;
-   entries.forEach(({lane,p,val,points,wake,sprite,place},i)=>{
+   entries.forEach(({lane,p,val,score,points,wake,sprite,place},i)=>{
     if(!i||val!==entries[i-1].val)rank=i+1;
-    const x=val/high,number=v?'#'+rank:'—';
-    if(place.textContent!==number){
-     place.textContent=number;
-     lane.style.setProperty('--ink',v&&rank<=3?['#ffce58','#d4e4ed','#ff9565'][rank-1]:'#50e7df');
-     lane.style.zIndex=entries.length-rank+1;
+    const x=score/high,number=v?'#'+rank:'—';
+    if(place.textContent!==number||points.textContent!==String(val)){
+     if(place.textContent!==number){
+      place.textContent=number;
+      lane.style.setProperty('--ink',v&&rank<=3?['#ffce58','#d4e4ed','#ff9565'][rank-1]:'#50e7df');
+      lane.style.zIndex=entries.length-rank+1;
+     }
+     points.textContent=val;
+     lane.title=number+' · '+p.label+' · '+val+' points';
     }
-    points.textContent=val;
-    wake.style.width=x*100+'%';
-    sprite.style.left='calc('+x*100+'% - '+x*30+'px)';
-    lane.title=number+' · '+p.label+' · '+val+' points';
+    wake.style.transform='scaleX('+x+')';
+    sprite.style.transform='translateX(calc('+x*100+'cqw - '+x*100+'%))';
    });
   }
-  clock.oninput=()=>{stop();paint(!+clock.value)};
+  clock.oninput=()=>{stop();paint()};
   $('replay').onclick=()=>{
    if(frame){stop();$('replay').textContent='▶ Resume';return}
    if(+clock.value>=ids.length)clock.value=0;
-   if(!+clock.value)paint(true);
-   const initial=+clock.value,start=performance.now();
+   const initial=+clock.value;
+   if(!initial)paint(0);
+   const duration=Math.min(60000,2600+ids.length*1850);
+   let elapsed=!initial&&!reduced.matches?-850:0,last=performance.now();
    pool.classList.add('running');$('replay').textContent='Ⅱ Pause';
    function tick(now){
-    clock.value=initial+(now-start)*ids.length/Math.min(25000,2200+ids.length*950);
-    paint();
-    if(+clock.value<ids.length)frame=requestAnimationFrame(tick);else stop();
+    elapsed+=Math.max(0,Math.min(50,now-last));last=now;
+    const v=Math.min(ids.length,initial+Math.max(0,elapsed)*ids.length/duration);
+    clock.value=v;
+    paint(v);
+    if(v<ids.length)frame=requestAnimationFrame(tick);else stop();
    }
    frame=requestAnimationFrame(tick);
   };
