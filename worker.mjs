@@ -1054,7 +1054,7 @@ body:has(dialog[open]){overflow:hidden}
   @keyframes revealDive{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 }
 
-#leagueNav{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+#leagueNav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
 #leagueNav button{padding:11px 0;min-height:43px}
 #leaguePanel .row{flex-wrap:wrap}
 #leaguePanel select{max-width:100%}
@@ -1076,6 +1076,14 @@ body:has(dialog[open]){overflow:hidden}
 .formStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0;font:12px monospace}
 .formStats div{background:#102b3f;border-radius:8px;padding:12px;overflow-wrap:anywhere}
 .formStats b{display:block;font-size:22px;color:#57ebd7;margin-top:5px}
+#questions{margin-top:12px;border:1px solid #26465a;background:linear-gradient(110deg,#102b40,#091d2d);border-radius:12px}
+#questions summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-weight:650;padding:14px 16px;list-style:none}
+#questions summary::-webkit-details-marker{display:none}
+#questions summary:after{content:"+";color:#52e4d5;font:24px monospace}
+#questions[open] summary:after{content:"−"}
+#questionPreview{display:block;margin-top:3px}
+#questionChart{padding:0 16px 15px}
+#questionChart select{font-size:16px}
 .difficulty,.healthLine{display:flex;align-items:center;gap:10px;border-bottom:1px solid #20384a;padding:10px 0}
 .difficulty div{flex:1;background:#142d44;border-radius:5px}
 .difficulty i{display:block;height:9px;background:linear-gradient(90deg,#2db4cf,#62ead7);border-radius:5px}
@@ -1084,11 +1092,11 @@ body:has(dialog[open]){overflow:hidden}
 .healthLine b{font:600 13px monospace}
 #profile summary{cursor:pointer}
 #profile .formStats+details small{display:block;padding:8px 0}
-@media(max-width:900px){#leagueNav{grid-template-columns:repeat(3,minmax(0,1fr))}.prizes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){#leagueNav{grid-template-columns:repeat(4,minmax(0,1fr))}.prizes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){
  main{padding:12px}section{padding:12px}
  #leagueNav{gap:4px;background:#06111ef5;padding:6px 0}
- #leagueNav button{font-size:13px;min-height:38px;padding:7px 0}
+ #leagueNav button{font-size:clamp(11px,3.1vw,13px);min-height:40px;padding:7px 0}
  #leaguePanel{margin-top:8px}#leaguePanel .standing{min-height:60px}
  #leaguePanel select,.trenchTools select,#opponent,#pick,#sort{font-size:16px;max-width:100%}
  .prizes{gap:7px}.prizes article{padding:10px}.prizes article strong{font-size:18px}
@@ -1152,11 +1160,15 @@ if (playIntro()) {
 <main>
 <header><b>${shrimp}KRILLION</b><div class="syncControls"><small id="sync"></small><button id="openAudit" aria-haspopup="dialog">Audit</button><button id="refresh" type="button">Force update</button></div></header>
 <p id="refreshStatus" role="status" class="refreshStatus"></p>
-<div id="leagueNav" role="group" aria-label="League views"><button>Dashboard</button><button>Rankings</button><button>Players</button><button>Records</button><button>Odds</button><button>Seasons</button><button>Awards</button><button>Lab</button><button>System</button></div>
+<div id="leagueNav" role="group" aria-label="League views"><button>Dashboard</button><button>Rankings</button><button>Players</button><button>Records</button><button>Odds</button><button>Seasons</button><button>Awards</button><button>System</button></div>
 <section id="leaguePanel" hidden></section>
 <div id="homeBoard">
 <div class="top"><div><div class="micro teal" id="date"></div><h1>Group dashboard</h1></div><nav class="tabs" aria-label="Score range"><button>Today</button><button>This week</button><button>All time</button></nav></div>
 <div class="stats" id="stats"></div>
+<details id="questions">
+ <summary><span>Question difficulty<small id="questionPreview"></small></span></summary>
+ <div id="questionChart"></div>
+</details>
 <div class="row modes"><div><button id="oceanMode">Ocean</button> <button id="oldMode">Classic</button></div><button id="explore" aria-expanded="false">◇ The Trench</button></div>
 <div id="ocean" hidden>
 <section id="depths" hidden>
@@ -1504,14 +1516,22 @@ function podium(people,board){
 function difficulty(stats){
  return stats?.count?stats.totals.map((v,i)=>({num:i+1,mean:v/stats.count})).sort((a,b)=>a.mean-b.mean||a.num-b.num):[];
 }
-let awardWeek='',labPuzzle='';
-function labContent(){
- const keys=Object.keys(data.questionStats||{}).sort((a,b)=>+b-+a);
- if(!keys.includes(labPuzzle))labPuzzle=keys[0];
- const stats=data.questionStats?.[labPuzzle];
- const chart=stats?'<div class="row"><select id="labPuzzle" aria-label="Question puzzle">'+keys.map(k=>'<option '+(labPuzzle===k?'selected':'')+' value="'+k+'">#'+k+'</option>').join('')+'</select><small>'+stats.count+' verified rows</small></div>'+
-  difficulty(stats).map(({num,mean})=>'<div class="difficulty"><b>Q'+num+'</b><div><i style="width:'+mean+'%"></i></div><strong>'+fmt(mean)+'</strong></div>').join(''):'<small>Waiting for a verified seven-emoji result. Older scores may have totals only.</small>';
- return chart;
+let awardWeek='';
+function showQuestions(selected){
+ const keys=Object.keys(data.questionStats||{}).filter(k=>data.questionStats[k]?.count).sort((a,b)=>+b-+a);
+ const id=keys.includes(selected)?selected:keys[0];
+ const stats=data.questionStats?.[id],rows=difficulty(stats);
+ const preview=$('questionPreview'),chart=$('questionChart');
+ if(!rows.length){
+  preview.textContent='Waiting for verified answers';
+  chart.innerHTML='<small>Scores with all seven emoji matching the total will appear here.</small>';
+  return;
+ }
+ const lowest=rows.filter(r=>r.mean===rows[0].mean).map(r=>'Q'+r.num).join(', ');
+ preview.textContent='#'+id+' · Lowest average · '+lowest+' · '+fmt(rows[0].mean)+' pts';
+ chart.innerHTML='<div class="row"><select id="questionPick" aria-label="Puzzle number">'+keys.map(k=>'<option '+(id===k?'selected':'')+' value="'+k+'">#'+k+'</option>').join('')+'</select><small>'+stats.count+' verified score'+(stats.count===1?'':'s')+'</small></div>'+
+  rows.map(({num,mean})=>'<div class="difficulty"><b>Q'+num+'</b><div><i style="width:'+mean+'%"></i></div><strong>'+fmt(mean)+'</strong></div>').join('')+
+  '<small>Average points per question, lowest first. A low average can mean missed questions or common answers.</small>';
 }
 function healthMarkup(){
  const count=sum(players.map(p=>p.games.length));
@@ -1607,6 +1627,7 @@ let league,leaguePage='Dashboard',sourceSnapshot,rankBy='power',season='',return
 function leagueView(){
  if(sourceSnapshot!==data){
   league=buildLeague(players,today);sourceSnapshot=data;
+  showQuestions();
  }
  const home=leaguePage==='Dashboard',panel=$('leaguePanel');
  $('homeBoard').hidden=!home;panel.hidden=home;
@@ -1652,10 +1673,6 @@ function leagueView(){
    body=(board.size>1?podium(people,board):'')+'<div class="prizes">'+awardWinners(league,awardWeek).map(a=>'<article><small>'+a.title+'</small><strong>'+a.value+'</strong>'+
     a.winners.map(q=>'<button data-profile="'+q.id+'">'+q.label+'</button>').join(' ')+'<small>'+a.desc+'</small></article>').join('')+'</div>';
   }
- }else if(leaguePage==='Lab'){
-  title='Question difficulty';
-  info='Lowest average points first. A low score can reflect a miss or a common answer. Only verified seven-answer rows count.';
-  body=labContent();
  }else if(leaguePage==='System'){
   title='System health';
   info='Latest reports from the dashboard audit. Refreshing this log never polls Teams.';
@@ -1683,6 +1700,9 @@ function leagueView(){
  panel.innerHTML='<div class="row"><h2>'+title+'</h2>'+tools+'</div><p><small>'+info+'</small></p>'+(body||empty);
  if(leaguePage==='System')loadHealth();
 }
+$('questionChart').onchange=e=>{
+ if(e.target.id==='questionPick'){showQuestions(e.target.value);$('questionPick').focus({preventScroll:true})}
+};
 $('leagueNav').onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  leaguePage=b.textContent;draw();
@@ -1691,7 +1711,6 @@ $('leaguePanel').onchange=e=>{
  const {id,value}=e.target;
  if(id==='seasonPick')season=value;
  else if(id==='awardWeek')awardWeek=value;
- else if(id==='labPuzzle')labPuzzle=value;
  else return;
  leagueView();
 };

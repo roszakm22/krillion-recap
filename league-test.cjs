@@ -48,7 +48,7 @@ const context={calendar,data,$,document:{createElement(){}}};
 vm.runInNewContext(src.slice(src.indexOf('const termOn=d=>'),src.indexOf('let range=2'))+
  src.slice(src.indexOf('// League calculations'),src.indexOf('function draw(){'))+
  src.slice(src.indexOf('function streaks'),src.indexOf('function detail(p)')),context);
-for(const name of ['Rankings','Players','Records','Odds','Seasons','Awards','Lab','System','Dashboard']){
+for(const name of ['Rankings','Players','Records','Odds','Seasons','Awards','System','Dashboard']){
  vm.runInNewContext('leaguePage="'+name+'";leagueView()',context);
  assert.equal(nodes.homeBoard.hidden,name!=='Dashboard');
  assert(!/NaN|undefined/.test(nodes.leaguePanel.innerHTML));
@@ -68,7 +68,7 @@ assert.equal(evaluate('difficulty({count:2,totals:[60,80,0,20,40,100,160]})[0].n
 assert(!evaluate('JSON.stringify(publicArchive())').includes('"id":'));
 assert(evaluate('healthRows([{source:"Nightly sync",occurred:1,summary:"Puzzle #150 · 2 players saved."}])').includes("Synced"));
 assert(evaluate('healthRows([{source:"Reminders",occurred:1,summary:"No DMs sent."}])').includes("No DMs"));
-console.log('Awards, Lab, System and evolution passed');
+console.log('Awards, System and evolution passed');
 
 const split=buildLeague([{id:0,label:'A',games:[
  ['2026-12-20',50,158],['2027-01-18',100,187],['2027-01-19',200,188],
@@ -77,3 +77,13 @@ const split=buildLeague([{id:0,label:'A',games:[
 assert.deepEqual([...split.seasons.values()].map(board=>board.get(0)),[150,200,300,400]);
 assert(!/draftStats|Fantasy draft|draftRow/.test(src));
 console.log('Academic calendar passed');
+
+assert(!src.includes('<button>Lab</button>'));
+assert(nodes.questionPreview.textContent.includes('Waiting'));
+data.questionStats={154:{count:2,totals:[30,60,0,0,100,120,60]},155:{count:1,totals:[10,30,60,85,100,15,30]}};
+evaluate('showQuestions()');
+assert.match(nodes.questionPreview.textContent,/#155 .*Q1 .*10 pts/);
+evaluate('showQuestions("154")');
+assert.match(nodes.questionPreview.textContent,/#154 .*Q3, Q4/);
+assert.equal(nodes.questionChart.innerHTML.match(/class="difficulty"/g).length,7);
+console.log('Question card passed');
