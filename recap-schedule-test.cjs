@@ -31,8 +31,15 @@ const {DatabaseSync}=require('node:sqlite');
   const rows=[];
   const document={getElementById:()=>({append:r=>rows.push(r)}),createElement:()=>({children:Array.from({length:5},()=>({firstChild:{style:{}}}))})};
   const results=vm.runInNewContext(images[2].split('<script>')[1].split('</script>')[0]+';odds',{document});
-  assert.equal(rows.length,2);
+  assert.equal(rows.length,results.filter(o=>o.wins>30).length);
   assert.equal(rows.find(r=>r.children[1].textContent==='Anna').children[2].textContent,((i+1)*300).toLocaleString('en-US'));
+  if(i===0){
+   rows.length=0;
+   const script=images[2].split('<script>')[1].split('</script>')[0];
+   vm.runInNewContext(script.replace(/const odds=weeklyOdds.*;/,'const odds=[2960,30.2,30,29].map(wins=>({wins,q:{label:"Test"},score:300}));'),{document});
+   assert.equal(rows.length,2);
+   assert.equal(rows[1].children[4].textContent,'>1.0%');
+  }
   assert(Math.abs(results.reduce((n,o)=>n+o.wins,0)-3000)<1e-6);
  }
  console.log('Seven recap days, odds rendering and season rollover passed');

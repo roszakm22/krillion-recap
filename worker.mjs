@@ -966,7 +966,7 @@ export function renderOdds(snapshot, day) {
   </style><section class="odds">
     <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span></header>
     <ol id="rows"></ol></section>
-    <p class="model">3,000 simulations · Last 28 days · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
+    <p class="model">Odds above 1% · 3,000 simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
     <script>
     const {day,monday,entries}=${payload};
     const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>sum(a)/a.length;
@@ -977,10 +977,12 @@ export function renderOdds(snapshot, day) {
     const totals=new Map(people.map(p=>[p.id,sum(p.games.filter(g=>g[0]>=monday).map(g=>g[1]))]));
     const odds=weeklyOdds({people,weeks:new Map([[monday,totals]])},day,monday);
     const rows=document.getElementById('rows');
-    if(!odds.length)rows.textContent='Waiting for two swimmers with recent scores.';
+    // 30 win credits out of 3,000 is 1%. Allow for floating-point tie splits.
+    const shown=odds.filter(o=>o.wins>30+1e-10);
+    if(!shown.length)rows.textContent=odds.length?'No swimmer has odds above 1%.':'Waiting for two swimmers with recent scores.';
     let rank=1;
-    odds.forEach((o,i)=>{
-      if(i&&Math.abs(o.wins-odds[i-1].wins)>1e-8)rank=i+1;
+    shown.forEach((o,i)=>{
+      if(i&&Math.abs(o.wins-shown[i-1].wins)>1e-8)rank=i+1;
       const pct=o.wins/30;
       const item=document.createElement('li');
       item.className='rank-'+rank;
@@ -989,7 +991,7 @@ export function renderOdds(snapshot, day) {
       item.children[1].textContent=o.q.label;
       item.children[2].textContent=o.score.toLocaleString('en-US');
       item.children[3].firstChild.style.width=pct+'%';
-      item.children[4].textContent=(pct>0&&pct<.05?'<0.1':pct>99.95&&pct<100?'>99.9':pct.toFixed(1))+'%';
+      item.children[4].textContent=(pct<1.05?'>1.0':pct>99.95&&pct<100?'>99.9':pct.toFixed(1))+'%';
       rows.append(item);
     });
     </script>`;
