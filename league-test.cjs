@@ -1,5 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const src=fs.readFileSync('worker.mjs','utf8');
+const rawSource=fs.readFileSync('worker.mjs','utf8');
+const src=rawSource.replace('${FORECAST_SOURCE}\nfunction duelStats',rawSource.split('const FORECAST_SOURCE = '+String.fromCharCode(96))[1].split(String.fromCharCode(96))[0]+'\nfunction duelStats');
 const {calendar,caption}=vm.runInNewContext(src.slice(src.indexOf('const DAY_MS'),src.indexOf('function puzzleNumber'))+
  ';({calendar:seasonCalendar("2029-06-01"),caption:seasonCaption})');
 assert.equal(caption('2026-12-17'),'Fall 2026 · Day 109/141');

@@ -340,10 +340,13 @@ export class RecapImage extends DurableObject {
     const weekStart = [HISTORY_START, mondayOf(day)].sort()[1];
     const knownTiers = [...STYLES.keys()].filter(tier => tier !== null);
     const sums = knownTiers.map(tier => `SUM(COALESCE(json_extract(tiers, '$."${tier}"'), 0)) AS tier_${tier}`).join(", ");
-    return [
-      { title: new Date(day).getUTCDay() === 0 ? "WEEKLY FINALE" : "WEEKLY LEADERBOARD", start: weekStart, weekly: true },
-      { title: "ALL-TIME LEADERBOARD", start: HISTORY_START, weekly: false },
-    ].map(period => ({
+    const sunday = new Date(day).getUTCDay() === 0;
+    const periods = [{ title: sunday ? "WEEKLY FINALE" : "WEEKLY LEADERBOARD", start: weekStart, weekly: true }];
+    if (sunday) {
+      const term = seasonCalendar(day).find(t => t.start <= day && day <= t.end);
+      if (term) periods.push({ title: "SEASON LEADERBOARD", start: [HISTORY_START,term.start].sort()[1], weekly: false });
+    }
+    return periods.map(period => ({
       ...period,
       standings: sql.exec(`WITH ranked AS (
           SELECT *, ROW_NUMBER() OVER (PARTITION BY player_id ORDER BY created DESC, message_id DESC) AS latest
@@ -810,13 +813,22 @@ export default {
       await audit("Daily card rendering failed.");
       return Response.json({ error: "Cloudflare Browser Run could not render the chart." }, { status: 502 });
     }
+    // Keep all three existing image slots and the same Power Automate response.
+    if (summaries.length && new Date(day).getUTCDay() !== 0) {
+      try {
+        const snapshot = await env.RECAP_IMAGES.getByName("score-history").dashboard();
+        summaries.push({title:"WEEKLY WIN ODDS",start:mondayOf(day),forecast:renderOdds(snapshot,day)});
+      } catch (error) {
+        console.error("Could not prepare odds.",error);
+      }
+    }
     const summaryCards = [];
-    for (const { title, start, standings, weekly } of summaries) {
-      if (!standings.length) continue;
+    for (const { title, start, standings, weekly, forecast } of summaries) {
+      if (!forecast && !standings.length) continue;
       try {
         // Workers Free allows one Browser Run Quick Action every ten seconds.
         await new Promise(resolve => setTimeout(resolve, SCREENSHOT_INTERVAL_MS));
-        const { card } = await makeCard(env, url.origin, renderStandings(title, standings, start, day, weekly),
+        const { card } = await makeCard(env, url.origin, forecast || renderStandings(title, standings, start, day, weekly),
           `Krillion ${title.toLowerCase()} from ${start} through ${day}`);
         summaryCards.push(card);
       } catch (error) {
@@ -833,6 +845,155 @@ function firstName(raw) {
   if (/@|https?:|\d/i.test(name)) return "Player";
   const token = (name.includes(",") ? name.split(",")[1] : name).trim().split(/\s+/)[0];
   return /^\p{L}[\p{L}\p{M}'’-]{0,29}$/u.test(token) ? token : "Player";
+}
+
+const FORECAST_SOURCE = `// Only totals obtainable with seven answers can enter a simulated day.
+const forecastScores=(()=>{
+ let totals=new Set([0]);
+ for(let i=0;i<7;i++)totals=new Set([...totals].flatMap(v=>[0,10,15,30,60,85,100].map(p=>v+p)));
+ const valid=[...totals].sort((a,b)=>a-b);
+ return Array.from({length:141},(_,i)=>valid.reduce((a,b)=>Math.abs(b-5*i)<Math.abs(a-5*i)?b:a));
+})();
+function prepareForecast(pool,today){
+ // A ten-day half-life applies to recent form and attendance.
+ const weight=d=>2**(-days(today,d)/10);
+ const shifts=new Map();
+ for(const o of pool){
+  const played=new Set(o.recent.map(g=>g[0]));
+  let attended=1,possible=2;
+  for(let i=1;i<=Math.min(27,days(today,o.q.games[0][0]));i++){
+   const d=shiftDay(today,-i),w=weight(d);
+   possible+=w;
+   if(played.has(d))attended+=w;
+  }
+  o.chance=attended/possible;
+  o.mass=sum(o.recent.map(g=>weight(g[0])));
+  const mean=sum(o.recent.map(([d,v])=>weight(d)*v))/o.mass;
+  // Compare each swimmer to their own baseline to reduce attendance bias.
+  for(const [d,v] of o.recent){
+   if(!shifts.has(d))shifts.set(d,{total:0,count:0});
+   if(o.recent.length<2)continue;
+   const a=shifts.get(d);
+   a.total+=v-mean;a.count++;
+  }
+ }
+ for(const [d,a] of shifts)shifts.set(d,a.total/(a.count+5));
+ const past=[...shifts].filter(([d])=>d<today);
+ const center=past.length?avg(past.map(([,v])=>v)):0;
+ for(const [d,v] of shifts)shifts.set(d,v-center);
+ let squared=0,mass=0;
+ for(const o of pool){
+  o.form=sum(o.recent.map(([d,v])=>weight(d)*(v-shifts.get(d))))/o.mass;
+  o.squared=sum(o.recent.map(([d,v])=>weight(d)*(v-shifts.get(d)-o.form)**2));
+  o.df=Math.max(0,o.mass-sum(o.recent.map(([d])=>weight(d)**2))/o.mass);
+  squared+=o.squared;mass+=o.df;
+ }
+ // Four prior observations keep a short history from implying zero uncertainty.
+ const variance=(squared+4*60**2)/(mass+4);
+ const group=sum(pool.map(o=>o.form*o.mass))/sum(pool.map(o=>o.mass));
+ for(const o of pool){
+  o.form=(o.form*o.mass+group)/(o.mass+1);
+  o.spread=Math.sqrt((o.squared+4*variance)/(o.df+4));
+ }
+ return {current:shifts.get(today)??null,past:past.length?past.map(([d])=>shifts.get(d)):[0]};
+}
+// Seeded sampling keeps the forecast stable between refreshes with identical data.
+function weeklyOdds(league,today,monday){
+ let seed=314159;
+ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const pool=league.people.filter(q=>q.games.length&&days(today,q.previous)<28).sort((a,b)=>a.label.localeCompare(b.label)).map(q=>{
+  const recent=q.games.filter(g=>days(today,g[0])<28);
+  const played=q.previous===today;
+  return {q,score:league.weeks.get(monday)?.get(q.id)??0,samples:recent.map(g=>g[1]),wins:0,
+   recent,remaining:6-days(today,monday)+(played?0:1)};
+ });
+ if(pool.length<2)return [];
+ const horizon=7-days(today,monday),difficulty=prepareForecast(pool,today);
+ const daily=new Float64Array(horizon+1);
+ const normal=()=>Math.sqrt(-2*Math.log(1-random()))*Math.cos(2*Math.PI*random());
+ for(const o of pool){
+  o.paths=Array.from({length:horizon+1},()=>new Float64Array(3000));
+  o.credits=new Float64Array(3001);
+ }
+ for(let i=0;i<3000;i++){
+  for(let j=1;j<=horizon;j++){
+   daily[j]=j===1&&difficulty.current!==null?difficulty.current:difficulty.past[Math.floor(random()*difficulty.past.length)];
+  }
+  let best=-1,ties=0;
+  for(const q of pool){
+   let v=q.score;
+   q.paths[0][i]=v;
+   for(let j=1;j<=horizon;j++){
+    if(j>horizon-q.remaining&&random()<q.chance){
+     const score=q.form+daily[j]+q.spread*normal();
+     v+=forecastScores[Math.max(0,Math.min(140,Math.round(score/5)))];
+    }
+    q.paths[j][i]=v;
+   }
+   q.sim=v;
+   if(v>best){best=v;ties=1}else if(v===best)ties++;
+  }
+  for(const q of pool){
+   if(q.sim===best)q.wins+=1/ties;
+   q.credits[i+1]=q.wins;
+  }
+ }
+ return pool.sort((a,b)=>b.wins-a.wins||b.score-a.score);
+}
+`;
+
+// Both Browser Run and the interactive dashboard execute the same seeded forecast.
+export function renderOdds(snapshot, day) {
+  const monday = mondayOf(day);
+  const sunday = puzzleDay(puzzleNumber(monday) + 6);
+  const entries = snapshot.players.map(({label,games}) => {
+    const through = games.filter(g => g[0] <= day);
+    const recent = through.filter(g => Date.parse(day)-Date.parse(g[0]) < 28*DAY_MS);
+    // Keep the debut for attendance, even when it predates the score window.
+    if (recent.length && recent[0] !== through[0]) recent.unshift(through[0]);
+    return [label, recent.map(([d,v])=>[d,v])];
+  }).filter(([,games])=>games.length);
+  const payload = JSON.stringify({day,monday,entries}).replaceAll('<','\\u003c');
+  const content = `<style>
+    .odds li,.odds header{display:grid;grid-template-columns:42px minmax(0,1fr) 100px 36% 106px;gap:12px}
+    .odds header{font:bold 15px monospace;color:#a8c6d6}
+    .odds li{border-top:1px solid #234657;min-height:47px;font-variant-numeric:tabular-nums}
+    .odds .track{height:16px;border-radius:4px;overflow:hidden}
+    .odds .track span{background:linear-gradient(90deg,#087fa2,#50eed6)}
+    .odds .rank-1 .track span{background:linear-gradient(90deg,#c88336,#ffda74)}
+    .odds .rank-2 .track span{background:#dce4ee}.odds .rank-3 .track span{background:#df9c76}
+    .model{color:#a7c7d7;font:17px/1.6 monospace;margin:20px 0 0}
+  </style><section class="odds">
+    <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span></header>
+    <ol id="rows"></ol></section>
+    <p class="model">3,000 simulations · Last 28 days · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
+    <script>
+    const {day,monday,entries}=${payload};
+    const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>sum(a)/a.length;
+    const days=(a,b)=>Math.round((Date.parse(a)-Date.parse(b))/86400000);
+    const shiftDay=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+    ${FORECAST_SOURCE}
+    const people=entries.map(([label,games],id)=>({id,label,games,previous:games.at(-1)[0]}));
+    const totals=new Map(people.map(p=>[p.id,sum(p.games.filter(g=>g[0]>=monday).map(g=>g[1]))]));
+    const odds=weeklyOdds({people,weeks:new Map([[monday,totals]])},day,monday);
+    const rows=document.getElementById('rows');
+    if(!odds.length)rows.textContent='Waiting for two swimmers with recent scores.';
+    let rank=1;
+    odds.forEach((o,i)=>{
+      if(i&&Math.abs(o.wins-odds[i-1].wins)>1e-8)rank=i+1;
+      const pct=o.wins/30;
+      const item=document.createElement('li');
+      item.className='rank-'+rank;
+      item.innerHTML='<strong></strong><span class="name"></span><span class="score"></span><span class="track"><span></span></span><strong class="score"></strong>';
+      item.children[0].textContent=rank;
+      item.children[1].textContent=o.q.label;
+      item.children[2].textContent=o.score.toLocaleString('en-US');
+      item.children[3].firstChild.style.width=pct+'%';
+      item.children[4].textContent=(pct>0&&pct<.05?'<0.1':pct>99.95&&pct<100?'>99.9':pct.toFixed(1))+'%';
+      rows.append(item);
+    });
+    </script>`;
+  return chartHtml("WEEKLY WIN ODDS",day,dateLabel(monday)+" – "+dateLabel(sunday),content,weekdayBadge(day));
 }
 
 function dashboardPage(data) {
@@ -1605,99 +1766,7 @@ function buildLeague(players,today){
  }
  return {people,games,seasons,weeks};
 }
-// Only totals obtainable with seven answers can enter a simulated day.
-const forecastScores=(()=>{
- let totals=new Set([0]);
- for(let i=0;i<7;i++)totals=new Set([...totals].flatMap(v=>[0,10,15,30,60,85,100].map(p=>v+p)));
- const valid=[...totals].sort((a,b)=>a-b);
- return Array.from({length:141},(_,i)=>valid.reduce((a,b)=>Math.abs(b-5*i)<Math.abs(a-5*i)?b:a));
-})();
-function prepareForecast(pool,today){
- // A ten-day half-life applies to recent form and attendance.
- const weight=d=>2**(-days(today,d)/10);
- const shifts=new Map();
- for(const o of pool){
-  const played=new Set(o.recent.map(g=>g[0]));
-  let attended=1,possible=2;
-  for(let i=1;i<=Math.min(27,days(today,o.q.games[0][0]));i++){
-   const d=shiftDay(today,-i),w=weight(d);
-   possible+=w;
-   if(played.has(d))attended+=w;
-  }
-  o.chance=attended/possible;
-  o.mass=sum(o.recent.map(g=>weight(g[0])));
-  const mean=sum(o.recent.map(([d,v])=>weight(d)*v))/o.mass;
-  // Compare each swimmer to their own baseline to reduce attendance bias.
-  for(const [d,v] of o.recent){
-   if(!shifts.has(d))shifts.set(d,{total:0,count:0});
-   if(o.recent.length<2)continue;
-   const a=shifts.get(d);
-   a.total+=v-mean;a.count++;
-  }
- }
- for(const [d,a] of shifts)shifts.set(d,a.total/(a.count+5));
- const past=[...shifts].filter(([d])=>d<today);
- const center=past.length?avg(past.map(([,v])=>v)):0;
- for(const [d,v] of shifts)shifts.set(d,v-center);
- let squared=0,mass=0;
- for(const o of pool){
-  o.form=sum(o.recent.map(([d,v])=>weight(d)*(v-shifts.get(d))))/o.mass;
-  o.squared=sum(o.recent.map(([d,v])=>weight(d)*(v-shifts.get(d)-o.form)**2));
-  o.df=Math.max(0,o.mass-sum(o.recent.map(([d])=>weight(d)**2))/o.mass);
-  squared+=o.squared;mass+=o.df;
- }
- // Four prior observations keep a short history from implying zero uncertainty.
- const variance=(squared+4*60**2)/(mass+4);
- const group=sum(pool.map(o=>o.form*o.mass))/sum(pool.map(o=>o.mass));
- for(const o of pool){
-  o.form=(o.form*o.mass+group)/(o.mass+1);
-  o.spread=Math.sqrt((o.squared+4*variance)/(o.df+4));
- }
- return {current:shifts.get(today)??null,past:past.length?past.map(([d])=>shifts.get(d)):[0]};
-}
-// Seeded sampling keeps the forecast stable between refreshes with identical data.
-function weeklyOdds(league,today,monday){
- let seed=314159;
- const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const pool=league.people.filter(q=>q.games.length&&days(today,q.previous)<28).sort((a,b)=>a.label.localeCompare(b.label)).map(q=>{
-  const recent=q.games.filter(g=>days(today,g[0])<28);
-  const played=q.previous===today;
-  return {q,score:league.weeks.get(monday)?.get(q.id)??0,samples:recent.map(g=>g[1]),wins:0,
-   recent,remaining:6-days(today,monday)+(played?0:1)};
- });
- if(pool.length<2)return [];
- const horizon=7-days(today,monday),difficulty=prepareForecast(pool,today);
- const daily=new Float64Array(horizon+1);
- const normal=()=>Math.sqrt(-2*Math.log(1-random()))*Math.cos(2*Math.PI*random());
- for(const o of pool){
-  o.paths=Array.from({length:horizon+1},()=>new Float64Array(3000));
-  o.credits=new Float64Array(3001);
- }
- for(let i=0;i<3000;i++){
-  for(let j=1;j<=horizon;j++){
-   daily[j]=j===1&&difficulty.current!==null?difficulty.current:difficulty.past[Math.floor(random()*difficulty.past.length)];
-  }
-  let best=-1,ties=0;
-  for(const q of pool){
-   let v=q.score;
-   q.paths[0][i]=v;
-   for(let j=1;j<=horizon;j++){
-    if(j>horizon-q.remaining&&random()<q.chance){
-     const score=q.form+daily[j]+q.spread*normal();
-     v+=forecastScores[Math.max(0,Math.min(140,Math.round(score/5)))];
-    }
-    q.paths[j][i]=v;
-   }
-   q.sim=v;
-   if(v>best){best=v;ties=1}else if(v===best)ties++;
-  }
-  for(const q of pool){
-   if(q.sim===best)q.wins+=1/ties;
-   q.credits[i+1]=q.wins;
-  }
- }
- return pool.sort((a,b)=>b.wins-a.wins||b.score-a.score);
-}
+${FORECAST_SOURCE}
 function duelStats(a,b,n){
  const left=a.paths.at(-1),right=b.paths.at(-1);
  let wins=0,losses=0;

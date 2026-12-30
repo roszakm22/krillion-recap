@@ -1,0 +1,39 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+(async()=>{
+ const src=fs.readFileSync('worker.mjs','utf8').replace(/^import .*/,'class DurableObject{}')
+  .replace('const SCREENSHOT_INTERVAL_MS = 10_500','const SCREENSHOT_INTERVAL_MS = 0')
+  .replaceAll('CENTRAL.format(new Date())','"2027-01-24"');
+ const {default:worker,RecapImage}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const ledger=new RecapImage(),db=new DatabaseSync(':memory:'),store=new Map(),images=[];
+ ledger.ctx={storage:{sql:{exec(q,...params){const rows=db.prepare(q).all(...params);return {toArray:()=>rows}}},
+  transactionSync:f=>f(),get:k=>store.get(k),put:(k,v)=>store.set(k,v)}};
+ const env={RECAP_KEY:'test',RECAP_IMAGES:{getByName:key=>key==='score-history'?ledger:{save(){}}},
+  BROWSER:{quickAction:async(_,opts)=>{images.push(opts.html);return new Response('png',{headers:{'Content-Type':'image/png'}})}}};
+ for(let i=0;i<7;i++){
+  const date='2027-01-'+(18+i);
+  const messages=['Anna','Evan'].map((name,k)=>({id:i+'-'+k,createdDateTime:date+'T14:00:00Z',from:{user:{id:name,displayName:name+' Private'}},
+    body:{content:'Krillion #'+(187+i)+' 🦐\n'+(k?210:300)}}));
+  images.length=0;
+  const response=await worker.fetch(new Request('https://example.com/recap',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({date,messages})}),env);
+  const result=await response.json();
+  assert.equal(result.summaryCards?.length,2);
+  assert.equal(images.length,3);
+  assert.match(images[1],i===6?/WEEKLY FINALE/:/WEEKLY LEADERBOARD/);
+  if(i===6){
+   assert.match(images[2],/SEASON LEADERBOARD/);
+   assert.match(images[2],/1,800/);
+   assert(!images[2].includes('2,100'));
+   continue;
+  }
+  assert.match(images[2],/WEEKLY WIN ODDS/);
+  assert(!images[2].includes('Private'));
+  const rows=[];
+  const document={getElementById:()=>({append:r=>rows.push(r)}),createElement:()=>({children:Array.from({length:5},()=>({firstChild:{style:{}}}))})};
+  const results=vm.runInNewContext(images[2].split('<script>')[1].split('</script>')[0]+';odds',{document});
+  assert.equal(rows.length,2);
+  assert.equal(rows.find(r=>r.children[1].textContent==='Anna').children[2].textContent,((i+1)*300).toLocaleString('en-US'));
+  assert(Math.abs(results.reduce((n,o)=>n+o.wins,0)-3000)<1e-6);
+ }
+ console.log('Seven recap days, odds rendering and season rollover passed');
+})().catch(e=>{console.error(e.message,e.stack.slice(0,200));process.exitCode=1});
