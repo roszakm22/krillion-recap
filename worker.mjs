@@ -898,7 +898,7 @@ function prepareForecast(pool,today){
  return {current:shifts.get(today)??null,past:past.length?past.map(([d])=>shifts.get(d)):[0]};
 }
 // Seeded sampling keeps the forecast stable between refreshes with identical data.
-function weeklyOdds(league,today,monday){
+function weeklyOdds(league,today,monday,card=null){
  let seed=314159;
  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const pool=league.people.filter(q=>q.games.length&&days(today,q.previous)<28).sort((a,b)=>a.label.localeCompare(b.label)).map(q=>{
@@ -911,31 +911,37 @@ function weeklyOdds(league,today,monday){
  const horizon=7-days(today,monday),difficulty=prepareForecast(pool,today);
  const daily=new Float64Array(horizon+1);
  const normal=()=>Math.sqrt(-2*Math.log(1-random()))*Math.cos(2*Math.PI*random());
- for(const o of pool){
+ // Card renders need aggregate results only. Dashboard keeps its 3,000 replay paths.
+ if(!card)for(const o of pool){
   o.paths=Array.from({length:horizon+1},()=>new Float64Array(3000));
   o.credits=new Float64Array(3001);
  }
- for(let i=0;i<3000;i++){
+ const limit=card?30000:3000;
+ const start=card?Date.now():0;
+ for(let i=0;i<limit;i++){
+  // Allow at most 800ms of simulation time beyond the original baseline.
+  if(card&&i>=3000&&i%250===0&&Date.now()-start>=800)break;
   for(let j=1;j<=horizon;j++){
    daily[j]=j===1&&difficulty.current!==null?difficulty.current:difficulty.past[Math.floor(random()*difficulty.past.length)];
   }
   let best=-1,ties=0;
   for(const q of pool){
    let v=q.score;
-   q.paths[0][i]=v;
+   if(!card)q.paths[0][i]=v;
    for(let j=1;j<=horizon;j++){
     if(j>horizon-q.remaining&&random()<q.chance){
      const score=q.form+daily[j]+q.spread*normal();
      v+=forecastScores[Math.max(0,Math.min(140,Math.round(score/5)))];
     }
-    q.paths[j][i]=v;
+    if(!card)q.paths[j][i]=v;
    }
    q.sim=v;
    if(v>best){best=v;ties=1}else if(v===best)ties++;
   }
+  if(card){card.total+=best;card.runs++}
   for(const q of pool){
    if(q.sim===best)q.wins+=1/ties;
-   q.credits[i+1]=q.wins;
+   if(!card)q.credits[i+1]=q.wins;
   }
  }
  return pool.sort((a,b)=>b.wins-a.wins||b.score-a.score);
@@ -966,7 +972,7 @@ export function renderOdds(snapshot, day) {
   </style><section class="odds">
     <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span><span class="score" style="color:#ffce67">TARGET AVG</span></header>
     <ol id="rows"></ol></section>
-    <p class="model"><span id="finish"></span>Target avg = points per remaining puzzle to reach that total<br>Odds above 1% · 3,000 simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
+    <p class="model"><span id="finish"></span>Target avg = points per remaining puzzle to reach that total<br>Odds above 1% · <span id="runs"></span> simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
     <script>
     const {day,monday,entries}=${payload};
     const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>sum(a)/a.length;
@@ -975,19 +981,12 @@ export function renderOdds(snapshot, day) {
     ${FORECAST_SOURCE}
     const people=entries.map(([label,games],id)=>({id,label,games,previous:games.at(-1)[0]}));
     const totals=new Map(people.map(p=>[p.id,sum(p.games.filter(g=>g[0]>=monday).map(g=>g[1]))]));
-    const odds=weeklyOdds({people,weeks:new Map([[monday,totals]])},day,monday);
+    const card={runs:0,total:0};
+    const odds=weeklyOdds({people,weeks:new Map([[monday,totals]])},day,monday,card);
+    document.getElementById('runs').textContent=card.runs.toLocaleString('en-US');
     const rows=document.getElementById('rows');
     // Count each simulation once, including ties and winners below the display cutoff.
-    function winningTotal(field){
-      if(!field.length)return 0;
-      const best=new Float64Array(field[0].paths.at(-1).length);
-      for(const player of field){
-        const finals=player.paths.at(-1);
-        for(let i=0;i<best.length;i++)best[i]=Math.max(best[i],finals[i]);
-      }
-      return Math.ceil(avg(best));
-    }
-    const target=winningTotal(odds);
+    const target=card.runs?Math.ceil(card.total/card.runs):0;
     if(odds.length)document.getElementById('finish').innerHTML='Projected winning total · '+target.toLocaleString('en-US')+' pts<br>';
     function targetAverage(o,goal){
       if(!o.remaining)return '—';
@@ -995,12 +994,12 @@ export function renderOdds(snapshot, day) {
       return needed>700?'>700':needed;
     }
     // Allow for floating-point tie splits at the 1% cutoff.
-    const shown=odds.filter(o=>o.wins>30+1e-10);
+    const shown=odds.filter(o=>o.wins>card.runs/100+1e-9);
     if(!shown.length)rows.textContent=odds.length?'No swimmer has odds above 1%.':'Waiting for two swimmers with recent scores.';
     let rank=1;
     shown.forEach((o,i)=>{
       if(i&&Math.abs(o.wins-shown[i-1].wins)>1e-8)rank=i+1;
-      const pct=o.wins/30;
+      const pct=100*o.wins/card.runs;
       const item=document.createElement('li');
       item.className='rank-'+rank;
       item.innerHTML='<strong></strong><span class="name"></span><span class="score"></span><span class="track"><span></span></span><strong class="score"></strong><strong class="score" style="color:#ffce67"></strong>';
