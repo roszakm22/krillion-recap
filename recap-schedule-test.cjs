@@ -29,15 +29,19 @@ const {DatabaseSync}=require('node:sqlite');
   assert.match(images[2],/WEEKLY WIN ODDS/);
   assert(!images[2].includes('Private'));
   const rows=[];
-  const document={getElementById:()=>({append:r=>rows.push(r)}),createElement:()=>({children:Array.from({length:5},()=>({firstChild:{style:{}}}))})};
+  const document={getElementById:()=>({append:r=>rows.push(r)}),createElement:()=>({children:Array.from({length:6},()=>({firstChild:{style:{}}}))})};
   const results=vm.runInNewContext(images[2].split('<script>')[1].split('</script>')[0]+';odds',{document});
   assert.equal(rows.length,results.filter(o=>o.wins>30).length);
   assert.equal(rows.find(r=>r.children[1].textContent==='Anna').children[2].textContent,((i+1)*300).toLocaleString('en-US'));
+  assert(rows.every(row=>Number.isFinite(row.children[5].textContent)));
   if(i===0){
    rows.length=0;
    const script=images[2].split('<script>')[1].split('</script>')[0];
    vm.runInNewContext(script.replace(/const odds=weeklyOdds.*;/,'const odds=[2960,30.2,30,29].map(wins=>({wins,q:{label:"Test"},score:300}));'),{document});
    assert.equal(rows.length,2);
+   const pace=vm.runInNewContext(script+';winningPace',{document});
+   assert.equal(pace({remaining:2,score:500,wins:1.5,paths:[[1100,1500,900]],credits:[0,1,1,1.5]}),267);
+   assert.equal(pace({remaining:0,wins:1}),'—');
    assert.equal(rows[1].children[4].textContent,'>1.0%');
   }
   assert(Math.abs(results.reduce((n,o)=>n+o.wins,0)-3000)<1e-6);

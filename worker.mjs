@@ -955,7 +955,7 @@ export function renderOdds(snapshot, day) {
   }).filter(([,games])=>games.length);
   const payload = JSON.stringify({day,monday,entries}).replaceAll('<','\\u003c');
   const content = `<style>
-    .odds li,.odds header{display:grid;grid-template-columns:42px minmax(0,1fr) 100px 36% 106px;gap:12px}
+    .odds li,.odds header{display:grid;grid-template-columns:42px minmax(0,1fr) 100px 26% 96px 98px;gap:12px}
     .odds header{font:bold 15px monospace;color:#a8c6d6}
     .odds li{border-top:1px solid #234657;min-height:47px;font-variant-numeric:tabular-nums}
     .odds .track{height:16px;border-radius:4px;overflow:hidden}
@@ -964,9 +964,9 @@ export function renderOdds(snapshot, day) {
     .odds .rank-2 .track span{background:#dce4ee}.odds .rank-3 .track span{background:#df9c76}
     .model{color:#a7c7d7;font:17px/1.6 monospace;margin:20px 0 0}
   </style><section class="odds">
-    <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span></header>
+    <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span><span class="score" style="color:#ffce67">WIN PACE</span></header>
     <ol id="rows"></ol></section>
-    <p class="model">Odds above 1% · 3,000 simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
+    <p class="model">Win pace = avg points per remaining puzzle in winning simulations<br>Odds above 1% · 3,000 simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
     <script>
     const {day,monday,entries}=${payload};
     const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>sum(a)/a.length;
@@ -977,7 +977,18 @@ export function renderOdds(snapshot, day) {
     const totals=new Map(people.map(p=>[p.id,sum(p.games.filter(g=>g[0]>=monday).map(g=>g[1]))]));
     const odds=weeklyOdds({people,weeks:new Map([[monday,totals]])},day,monday);
     const rows=document.getElementById('rows');
-    // 30 win credits out of 3,000 is 1%. Allow for floating-point tie splits.
+    function winningPace(o){
+      if(!o.remaining||!o.wins)return '—';
+      // Each change in cumulative credits is 1 for a win, 0 for a loss, or a tie share.
+      const finals=o.paths.at(-1);
+      let earned=0;
+      for(let j=0;j<finals.length;j++){
+        const share=o.credits[j+1]-o.credits[j];
+        earned+=share*(finals[j]-o.score);
+      }
+      return Math.round(earned/(o.wins*o.remaining));
+    }
+    // Allow for floating-point tie splits at the 1% cutoff.
     const shown=odds.filter(o=>o.wins>30+1e-10);
     if(!shown.length)rows.textContent=odds.length?'No swimmer has odds above 1%.':'Waiting for two swimmers with recent scores.';
     let rank=1;
@@ -986,12 +997,13 @@ export function renderOdds(snapshot, day) {
       const pct=o.wins/30;
       const item=document.createElement('li');
       item.className='rank-'+rank;
-      item.innerHTML='<strong></strong><span class="name"></span><span class="score"></span><span class="track"><span></span></span><strong class="score"></strong>';
+      item.innerHTML='<strong></strong><span class="name"></span><span class="score"></span><span class="track"><span></span></span><strong class="score"></strong><strong class="score" style="color:#ffce67"></strong>';
       item.children[0].textContent=rank;
       item.children[1].textContent=o.q.label;
       item.children[2].textContent=o.score.toLocaleString('en-US');
       item.children[3].firstChild.style.width=pct+'%';
       item.children[4].textContent=(pct<1.05?'>1.0':pct>99.95&&pct<100?'>99.9':pct.toFixed(1))+'%';
+      item.children[5].textContent=winningPace(o);
       rows.append(item);
     });
     </script>`;
