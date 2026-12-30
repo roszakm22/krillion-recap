@@ -861,17 +861,27 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 @media(max-width:550px){.grid{grid-template-columns:1fr}.tabs{width:100%}.tabs button{flex:1}.stats{gap:8px}header b{font-size:17px;letter-spacing:1px}article small{font-size:11px}.detail .row{justify-content:flex-start;gap:14px 22px}.tag{font-size:10px}}
 
 #ocean .row{flex-wrap:wrap}#ocean input{accent-color:#47e8dc;max-width:100%}
-#terrain{width:100%;height:clamp(330px,48vw,510px);touch-action:none;cursor:grab;background:radial-gradient(ellipse at 48% 70%,#11364c,#040f20);border-radius:9px;margin:14px 0}
-.trenchTools{margin:14px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}
-.trenchTools label,#spectrum{font:12px monospace;color:#abc6d8;min-width:0}
-.trenchTools select,#depths .trenchTools input{display:block;width:100%;min-width:0;margin:6px 0 0;padding:7px 4px}
-#depths .sliders{grid-template-columns:repeat(3,1fr)}
-#depths #timeline{flex:1;width:auto;min-width:50px}
-#spectrum{display:flex;gap:10px;align-items:center}
-#spectrum i{height:5px;flex:1;border-radius:4px;background:linear-gradient(90deg,#092239,#126995,#31ddd0,#a887ff,#ffce67)}
-#depths #readout{flex:1 1 250px}
-@media(max-width:550px){.trenchTools{grid-template-columns:1fr 1fr}.trenchTools select{font-size:12px}}
-#depths .row:last-child{margin-top:14px}
+#puzzleResults{padding:0 14px 14px}
+#puzzleResults .choice{margin:12px 0 8px}
+#puzzleResults .choice button{flex:1;padding:10px 4px}
+#puzzleResults h3{margin:16px 0 0;font-size:15px}
+.puzzleRecords{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.puzzleRecords>div{background:#071d30;border-radius:12px;padding:12px;color:#ff9a8b;border-top:2px solid currentColor}
+.puzzleRecords>div+div{color:#65f3dc}
+.puzzleRecords b{display:block;font:700 21px monospace;margin:5px 0;overflow-wrap:anywhere}
+.puzzleRecords span{font:13px monospace;color:#e3efff}
+.puzzleTrend{max-width:660px;margin:14px auto}
+.puzzleTrend svg{display:block;width:100%;font:11px monospace;fill:#9ebaca;cursor:crosshair;touch-action:pan-y}
+.puzzleRow{display:grid;width:100%;grid-template-columns:30px 1fr auto 14px;align-items:center;gap:6px;margin-top:8px;padding:10px 8px;text-align:left;background:#081d2f;font-size:14px;font-variant-numeric:tabular-nums}
+.puzzleRow>span:first-child,.puzzleRow>span:last-child{color:#56eadd;text-align:center}
+.puzzleRow strong{text-align:right;font-size:17px;color:#e6ffff}
+.puzzleRow small{display:block;font-size:11px}
+.puzzleRow[aria-expanded=true]{border-color:#56eadd}
+.roundStats{padding:12px;background:#071827;border-radius:10px;font-size:14px}
+.roundStats>b{color:#ffce70}
+.roundStats>div:not(.difficulty){display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #163548}
+.roundStats>small{display:block;margin-top:12px}
+@media(prefers-reduced-motion:no-preference){.puzzleTrend svg{animation:drawPlot .6s ease-out both}.roundStats{animation:fadeUp .24s ease-out}}
 #clock{width:100%;margin:14px 0}
 #pool{perspective:900px;background:#061629;padding:6px 0;margin-bottom:10px;border-radius:8px;overflow:hidden}
 .lane{display:grid;width:100%;grid-template-columns:minmax(88px,15%) 1fr minmax(49px,9%);align-items:center;padding:0 6px;border:0;border-radius:0;background:transparent;color:#def7ff;text-align:right;font:600 13px monospace;height:31px}
@@ -914,7 +924,7 @@ footer{padding:24px 0}.empty{padding:50px 0;color:#a7c2d1;text-align:center}.tie
 @keyframes turnKrill{0%,48%,100%{transform:scaleX(-1)}51%,98%{transform:scaleX(1)}}
 #tank.still *{animation-play-state:paused}
 #scale{margin-bottom:8px}
-@media(max-width:550px){.lane{font-size:11px;height:34px;padding:0 3px}.water{margin:0 3px}#depths input{width:42%}}
+@media(max-width:550px){.lane{font-size:11px;height:34px;padding:0 3px}.water{margin:0 3px}}
 @media(prefers-reduced-motion:reduce){.running .stroke{animation:none}}
 
 #leagueNav,.choice{display:flex;gap:5px;flex-wrap:wrap}
@@ -1107,18 +1117,15 @@ body:has(dialog[open]){overflow:hidden}
  #leagueNav{gap:4px;background:#06111ef5;padding:6px 0}
  #leagueNav button{font-size:clamp(11px,3.1vw,13px);min-height:40px;padding:7px 0}
  #leaguePanel{margin-top:8px}#leaguePanel .standing{min-height:60px}
- #leaguePanel select,.trenchTools select,#opponent,#pick,#sort{font-size:16px;max-width:100%}
+ #leaguePanel select,#opponent,#pick,#sort{font-size:16px;max-width:100%}
  .prizes{gap:7px}.prizes article{padding:10px}.prizes article strong{font-size:18px}
- .prizes button,.syncControls button,#replay,#motion,#grow{min-height:40px}
+ .prizes button,.syncControls button,#replay,#motion{min-height:40px}
  .healthLine b{font-size:12px}
  #profileBody{padding:12px}#profile .metrics div{min-width:0;padding:8px 6px;overflow-wrap:anywhere}
  #profile .metrics small{font-size:10px}#profile .metrics b{font-size:17px}
  #profile table{font-size:12px}#profile th{font-size:10px}
  #profile #duel .row{gap:8px}
- #terrain{height:clamp(270px,85vw,370px)}
  #stats article{min-width:0;overflow-wrap:anywhere}
- .trenchTools{grid-template-columns:1fr 1fr}.trenchTools label:first-child{grid-column:1/-1}
- .trenchTools.sliders label:first-child{grid-column:auto}
 }
 @media(max-width:350px){.prizes{grid-template-columns:1fr}#profile .metrics{grid-template-columns:1fr 1fr}}
 #leaguePanel:has(.hud){padding:clamp(10px,2.6vw,26px);border:1px solid #24647a;background:radial-gradient(ellipse at 16% 40%,#06314888,transparent 57%),linear-gradient(#28608016 1px,transparent 1px) 0 0/26px 26px,linear-gradient(90deg,#28608016 1px,transparent 1px) 0 0/26px 26px,#041322;box-shadow:inset 0 0 30px #08789b20}
@@ -1230,7 +1237,7 @@ main h1,main h2{letter-spacing:-.035em}
 .level.isMine .fish span,.lane.isMine b,.standing.isMine b{color:#8bffef}
 .level.isMine .fish svg{filter:drop-shadow(0 0 7px #50fff4)}
 .lane,.level,.standing{scroll-margin-block:16px}
-#clock,#timeline{accent-color:#52e6d7;cursor:pointer}
+#clock{accent-color:#52e6d7;cursor:pointer}
 #refresh:disabled{background:linear-gradient(105deg,#0b374a 30%,#1f6374 50%,#0b374a 70%);background-size:200% 100%}
 #profile,#audit{background:linear-gradient(155deg,#103345fa,#081a2c 36%);border-color:#70e6fc55;box-shadow:0 25px 100px #01051099,inset 0 1px #b4fbff24}
 #profile header,#audit header{background:#0b2437ed}
@@ -1377,31 +1384,15 @@ if (playIntro()) {
  <summary><span>Question difficulty<small id="questionPreview"></small></span></summary>
  <div id="questionChart"></div>
 </details>
+<details class="fold" id="puzzleDifficulty">
+<summary><span>Puzzle difficulty<small id="puzzlePreview"></small></span></summary>
+<div id="puzzleResults"></div>
+</details>
 <section><div class="row"><div><h2>Championship race</h2><small id="lap"></small></div><button id="replay">▶ Replay</button></div>
 <input type="range" id="clock" aria-label="Race timeline" min="0" step="0.001">
 <div id="pool"></div><small>Lanes move with the standings. Tied swimmers share a rank. Tap a lane for stats.</small></section>
 <section><div class="row"><div><h2>Krill aquarium</h2><small>Rank and size by total points · Color by average · ♛ Weekly lead</small></div><button id="motion">Pause</button></div>
 <div id="tank"></div><div class="legend" id="scale"></div><small>Tap a swimmer for stats. Creatures evolve at 2, 4, 6 and 8 qualifying badges. Status shows today’s activity.</small></section>
-<details class="fold" id="depths">
-<summary><span>The Trench<small>Explore score history in 3D</small></span></summary>
-<div class="foldBody">
-<div class="trenchTools">
-<label>Landscape<select id="land"><option value="dist">Score distribution</option><option value="rare">Rarity</option><option value="players">Players</option><option value="rank">Rankings</option></select></label>
-<label>Smoothing<select id="blurLevel"><option>Raw</option><option>Light</option><option selected>Medium</option><option>Heavy</option></select></label>
-<label>Camera<select id="viewAngle"><option>Free rotation</option><option>Overhead</option><option>Side profile</option></select></label>
-<label id="personTool" hidden>Highlight<select id="focusFish"></select></label>
-</div>
-<small id="axisInfo"></small>
-<canvas id="terrain" aria-label="Score history"></canvas>
-<div id="spectrum"><span id="low"></span><i></i><span id="high"></span></div>
-<div class="trenchTools sliders">
-<label>Rotation<input type="range" id="bearing" min="-72" max="72" value="26"></label>
-<label>Tilt<input type="range" id="tilt" min="10" max="82" value="35"></label>
-<label>Zoom<input type="range" id="zoom" min="65" max="180" value="100"></label>
-</div>
-<div class="row"><button id="grow">▶ Replay</button><input type="range" id="timeline" min="1" value="1" aria-label="Puzzle history"><b class="teal" id="through"></b></div>
-<div class="row"><small id="readout" role="status"></small><div><button id="older">← Older</button> <button id="newer">Newer →</button></div></div>
-</div></details>
 </div><footer>Central time · History since Dec 11, 2026. The dashboard checks saved scores every minute while open. My swimmer is saved on this device. Scores count toward the puzzle’s date. Early posts appear on that date after sync. Roster updates when Teams syncs. A scoreless stretch of three full days counts as asleep. These estimates don’t show live Teams or reminder delivery status.</footer>
 </main>
 <dialog id="audit" aria-labelledby="auditHeading">
@@ -1967,6 +1958,52 @@ function podium(people,board){
 function difficulty(stats){
  return stats?.count?stats.totals.map((v,i)=>({num:i+1,mean:v/stats.count})).sort((a,b)=>a.mean-b.mean||a.num-b.num):[];
 }
+let puzzleEasy=false,expandedPuzzle=null;
+function puzzleRanks(rounds,day,easy=false){
+ const all=rounds.filter(g=>g.day<=day&&g.field.length).map(g=>({
+  ...g,average:avg(g.field.map(f=>f.score)),live:g.day===day,
+  eligible:g.day<day&&g.field.length>=5
+ }));
+ const ranked=all.filter(g=>g.eligible).sort((a,b)=>(easy?-1:1)*(a.average-b.average)||b.id-a.id);
+ ranked.forEach((g,i)=>g.place=i&&g.average===ranked[i-1].average?ranked[i-1].place:i+1);
+ return {ranked,history:all.filter(g=>g.eligible).sort((a,b)=>a.id-b.id),others:all.filter(g=>!g.eligible).reverse()};
+}
+function difficultyTrend(list){
+ if(list.length<2)return '';
+ const high=Math.ceil(Math.max(1,...list.map(g=>g.average))/50)*50;
+ const x=i=>36+302*i/(list.length-1),y=g=>109-93*g.average/high;
+ const path=list.map((g,i)=>x(i)+','+y(g)).join(' ');
+ return '<div class="puzzleTrend"><small>Group average · Oldest to newest</small><svg class="trace" tabindex="0" role="img" aria-label="Average points per ranked puzzle. Use arrow keys for values." viewBox="0 0 354 138">'+
+ [0,high/2,high].map(v=>'<path stroke="#214357" d="M34 '+(109-93*v/high)+'h307"/><text x="29" y="'+(113-93*v/high)+'" text-anchor="end">'+v+'</text>').join('')+
+ '<polygon fill="#50efdb12" points="36,109 '+path+' 338,109"/><polyline fill="none" stroke="#56eedb" stroke-width="2" points="'+path+'"/>'+
+ list.map((g,i)=>'<circle cx="'+x(i)+'" cy="'+y(g)+'" r="'+(list.length>60?1.5:3)+'" fill="#91fff0" data-x="'+x(i)/354+'" data-trace="#'+g.id+' · '+date(g.day)+'&#10;'+g.average.toFixed(1)+' avg · '+g.field.length+' players"/>').join('')+
+ '<text x="35" y="130">#'+list[0].id+'</text><text x="340" y="130" text-anchor="end">#'+list.at(-1).id+'</text></svg></div>';
+}
+function puzzleDetails(g){
+ const field=g.field.slice().sort((a,b)=>b.score-a.score);
+ const stats=data.questionStats?.[g.id],qs=difficulty(stats);
+ return '<div class="roundStats"><b>♛ '+field.filter(f=>f.score===field[0].score).map(f=>f.q.label).join(' &amp; ')+' · '+field[0].score+' pts</b>'+
+ field.map(f=>'<div><span>'+f.q.label+'</span><strong>'+f.score+'</strong></div>').join('')+
+ (qs.length?'<small>Question averages · '+stats.count+' verified submissions · hardest first</small>'+
+ qs.map(q=>'<div class="difficulty"><b>Q'+q.num+'</b><div><i style="width:'+q.mean+'%"></i></div><strong>'+fmt(q.mean)+'</strong></div>').join(''):
+ '<small>No verified question breakdown available.</small>')+'</div>';
+}
+function showPuzzleRanks(){
+ const {ranked,history,others}=puzzleRanks(league.games,today,puzzleEasy);
+ const hard=ranked.at(puzzleEasy?-1:0),easy=ranked.at(puzzleEasy?0:-1);
+ const records=g=>ranked.filter(r=>r.average===g.average).map(r=>'#'+r.id).join(' · ');
+ $('puzzlePreview').textContent=hard?'Hardest · '+records(hard)+' · '+hard.average.toFixed(1)+' avg':'Waiting for a completed puzzle with 5 players';
+ const record=(name,g)=>'<div><small>'+name+'</small><b>'+records(g)+'</b><span>'+g.average.toFixed(1)+' avg</span></div>';
+ const row=g=>{
+  const open=g.id===expandedPuzzle;
+  return '<button class="puzzleRow" data-round="'+g.id+'" aria-expanded="'+open+'"><span>'+(g.place||'—')+'</span><span><b>#'+g.id+'</b> · '+date(g.day)+
+   '<small>'+g.field.length+(g.field.length===1?' player':' players')+(g.live?' · Provisional':g.eligible?'':' · Under 5')+'</small></span><strong>'+g.average.toFixed(1)+'<small>avg pts</small></strong><span>'+(open?'−':'+')+'</span></button>'+(open?puzzleDetails(g):'');
+ };
+ $('puzzleResults').innerHTML=(hard?'<div class="puzzleRecords">'+record('Hardest',hard)+record('Easiest',easy)+'</div>'+difficultyTrend(history):'')+
+ '<div class="choice"><button data-order="hard" aria-pressed="'+!puzzleEasy+'">Hardest first</button><button data-order="easy" aria-pressed="'+puzzleEasy+'">Easiest first</button></div>'+
+ '<small>All time · At least 5 submissions. Today stays provisional until midnight CT. Ties use unrounded averages. Tap a puzzle for scores.</small>'+
+ ranked.map(row).join('')+(others.length?'<h3>Unranked</h3>'+others.map(row).join(''):'');
+}
 let awardWeek='';
 function showQuestions(selected){
  const keys=Object.keys(data.questionStats||{}).filter(k=>data.questionStats[k]?.count).sort((a,b)=>+b-+a);
@@ -2126,6 +2163,7 @@ function leagueView(){
  if(sourceSnapshot!==data){
   league=buildLeague(players,today);sourceSnapshot=data;
   showQuestions();
+  showPuzzleRanks();
  }
  const home=leaguePage==='Dashboard',panel=$('leaguePanel');
  $('homeBoard').hidden=!home;panel.hidden=home;
@@ -2198,6 +2236,15 @@ function leagueView(){
  if(hasScreen)decorateLeague();
  if(leaguePage==='System')loadHealth();
 }
+$('puzzleResults').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const {round,order}=b.dataset;
+ if(order){puzzleEasy=order==='easy';expandedPuzzle=null}
+ else if(round)expandedPuzzle=expandedPuzzle===+round?null:+round;
+ else return;
+ showPuzzleRanks();
+ $('puzzleResults').querySelector(order?'[data-order="'+order+'"]':'[data-round="'+round+'"]').focus({preventScroll:true});
+};
 $('questionChart').onchange=e=>{
  if(e.target.id==='questionPick'){showQuestions(e.target.value);$('questionPick').focus({preventScroll:true})}
 };
@@ -2483,10 +2530,9 @@ function mountOcean(){
  const motionSetting=matchMedia('(prefers-reduced-motion: reduce)');
  let frozen=motionSetting.matches;
  motionSetting.addEventListener?.('change',()=>{frozen=motionSetting.matches;animate()});
- let frame, history=[], school=[], offset=0, plotPoints=[];
+ let frame,school=[];
  const shades=['#acd2e7','#3adcfb','#ff716e','#b596ff','#ffcc56'];
  const tint=v=>v==null?'#849cb1':shades[v<=150?0:v<=250?1:v<=350?2:v<450?3:4];
- $('depths').ontoggle=terrain;
  function animate(){
   $('tank').classList.toggle('still',frozen);
   $('motion').disabled=motionSetting.matches;
@@ -2645,225 +2691,15 @@ function mountOcean(){
   paint();
  }
 
- const canvas=$('terrain'),focus=$('focusFish'),timeline=$('timeline');
- let timer=0,drag=null,paintFrame=0;
- function halt(){
-  clearInterval(timer);timer=0;$('grow').textContent='▶ Replay';
- }
- function landscape(ids,mode){
-  const roster=[...school].sort((a,b)=>a.label.localeCompare(b.label));
-  const n=mode==='rare'?7:mode==='dist'?14:roster.length;
-  const names=Array.from({length:n},(_,j)=>mode==='dist'?(j*50+'–'+(j===13?700:j*50+49)):mode==='rare'?'Q'+(j+1):mode==='players'?roster[j].label:'Place '+(j+1));
-  const index=new Map(ids.map(id=>[id,[]]));
-  for(const p of roster)for(const g of p.games)index.get(g[2])?.push({p,v:g[1]});
-  const raw=ids.map(id=>{
-   const games=index.get(id),stats=data.questionStats?.[id];
-   const row=Array(n).fill(null);
-   if(mode==='dist'){
-    for(let j=0;j<n;j++)row[j]={v:0};
-    for(const g of games)if(g.v>=0&&g.v<=700)row[Math.min(13,Math.floor(g.v/50))].v++;
-   }else if(mode==='rare'){
-    if(stats?.count)stats.totals.forEach((total,j)=>row[j]={v:total/stats.count,count:stats.count});
-   }else if(mode==='rank'){
-    games.sort((a,b)=>b.v-a.v).forEach((g,j)=>row[j]=g);
-   }else{
-    for(const g of games)row[roster.indexOf(g.p)]=g;
-   }
-   return row;
-  });
-  return {raw,n,names};
- }
- // Evaluate a separable Gaussian on a fine grid. Missing observations carry no weight.
- function weights(n,steps,sigma){
-  return Array.from({length:steps+1},(_,i)=>{
-   const pos=(i/steps)*n-.5;
-   if(!sigma)return [[Math.min(n-1,Math.round(pos)),1]];
-   const a=[];
-   for(let j=Math.max(0,Math.floor(pos-3*sigma));j<=Math.min(n-1,Math.ceil(pos+3*sigma));j++)
-    a.push([j,Math.exp(-.5*((pos-j)/sigma)**2)]);
-   return a;
-  });
- }
- function surfaceGrid(raw,n,blur,W,H){
-  const wx=weights(raw.length,W,[0,.37,.65,1.12][blur]),wy=weights(n,H,[0,.48,.88,1.6][blur]);
-  const cols=wx.map(list=>Array.from({length:n},(_,j)=>{
-   let v=0,m=0;
-   for(const [i,k] of list)if(raw[i][j]){v+=k*raw[i][j].v;m+=k}
-   return [v,m];
-  }));
-  return wy.map((list,y)=>cols.map((col,x)=>{
-   const ix=Math.min(raw.length-1,Math.floor(x*raw.length/W)),iy=Math.min(n-1,Math.floor(y*n/H));
-   if(!raw[ix][iy])return null;
-   let v=0,m=0;
-   for(const [j,k] of list){v+=k*col[j][0];m+=k*col[j][1]}
-   return m?v/m:null;
-  }));
- }
- const palette=[[9,34,57],[18,105,149],[49,221,208],[168,135,255],[255,206,103]];
- function shade(t){
-  const q=Math.min(3.9999,t*4),i=Math.floor(q);
-  return 'rgb('+palette[i].map((a,k)=>Math.round(a+(palette[i+1][k]-a)*(q-i))).join(',')+')';
- }
- function terrain(){
-  if(leaguePage!=='Dashboard'||!$('depths').open){halt();return}
-  const w=canvas.clientWidth,h=canvas.clientHeight,r=Math.min(devicePixelRatio,compact?1.5:2);
-  canvas.width=w*r;canvas.height=h*r;
-  const ctx=canvas.getContext('2d');ctx.scale(r,r);
-  const end=history.length?+timeline.value:0;
-  offset=Math.max(0,end-14);
-  const ids=history.slice(offset,end),mode=$('land').value,blur=$('blurLevel').selectedIndex,cam=$('viewAngle').selectedIndex;
-  $('older').disabled=!offset;$('newer').disabled=end>=history.length;
-  $('through').textContent=end?'#'+ids.at(-1):'—';
-  $('grow').disabled=timeline.disabled=history.length<2;
-  $('personTool').hidden=mode!=='players';
-  $('bearing').disabled=$('tilt').disabled=cam!==0;
-  const axes={dist:'Score band · Height by player count',rare:'Question 1–7 · Height by mean answer points',players:'Player · Height by score',rank:'Daily finishing position · Height by score'};
-  $('axisInfo').textContent='Puzzle × '+axes[mode]+(cam===0?' · Drag to rotate':'');
-  const {raw,n,names}=landscape(ids,mode),nx=ids.length;
-  plotPoints=[];
-  const count=raw.filter(row=>row.some(Boolean)).length;
-  $('low').textContent='0';$('high').textContent='';
-  if(!count){
-   $('readout').textContent=mode==='rare'?'Rarity needs a verified seven-emoji row. Older scores may only have totals.':'No scores in this period.';
-   ctx.fillStyle='#9cdadf';ctx.textAlign='center';ctx.font='14px monospace';ctx.fillText('No data in this view',w/2,h/2);
-   return;
-  }
-  $('readout').textContent='#'+ids[0]+' – #'+ids.at(-1)+' · Tap for raw values'+(mode==='rare'?' · '+count+'/'+nx+' puzzles with answer order':'');
-  const W=70,H=Math.max(56,n*3),grid=surfaceGrid(raw,n,blur,W,H);
-  const peak=Math.max(.01,...grid.map(row=>Math.max(...row)));
-  $('high').textContent=fmt(peak)+(mode==='dist'?' players':' pts')+(blur?' · smoothed':'');
-  if(cam===2){$('low').textContent='#'+ids[0];$('high').textContent='#'+ids.at(-1)}
-  const angle=cam===2?-Math.PI/2:cam===1?0:$('bearing').value*Math.PI/180;
-  const elevation=cam===1?Math.PI/2:cam===2?0:$('tilt').value*Math.PI/180;
-  const c=Math.cos(angle),s=Math.sin(angle),sin=Math.sin(elevation),cos=Math.cos(elevation);
-  const depth=cam===2?1:.82,amp=.46;
-  const scale=Math.min((w-54)/(Math.abs(c)+Math.abs(s)*depth),(h-68)/((Math.abs(s)+Math.abs(c)*depth)*sin+amp*cos))*$('zoom').value/100;
-  const project=(i,j,v)=>{
-   const x=i-.5,z=(j-.5)*depth;
-   return [w/2+scale*(x*c-z*s),h/2+scale*((x*s+z*c)*sin+(.5-v/peak)*amp*cos)];
-  };
-  const path=pts=>{ctx.beginPath();for(const [x,y] of pts)ctx.lineTo(x,y)};
-  const line=(pts,color,size=1)=>{path(pts);ctx.strokeStyle=color;ctx.lineWidth=size;ctx.stroke()};
-  const fill=(pts,color)=>{path(pts);ctx.closePath();ctx.fillStyle=color;ctx.fill()};
-  const base=(x,y)=>project(x,y,0);
-  fill([base(0,0),base(1,0),base(1,1),base(0,1)],'#061828');
-  for(let i=0;i<=10;i++){
-   line([base(i/10,0),base(i/10,1)],'#21506a',.6);
-   line([base(0,i/10),base(1,i/10)],'#21506a',.6);
-  }
-  // In profile each puzzle is a separate silhouette, with the newest in front.
-  if(cam===2){
-   for(let i=0;i<nx;i++){
-    const x=Math.round((i+.5)*W/nx);
-    let run=[];
-    const finish=()=>{
-     if(!run.length)return;
-     const color=shade(nx===1?1:.22+.78*i/(nx-1));
-     ctx.globalAlpha=.06;
-     fill([...run,[run.at(-1)[0],base(0,0)[1]],[run[0][0],base(0,0)[1]]],color);
-     ctx.globalAlpha=1;line(run,color,i===nx-1?2.4:1.15);run=[];
-    };
-    grid.forEach((row,y)=>{if(row[x]==null)finish();else run.push(project(x/W,y/H,row[x]))});
-    finish();
-   }
-  }else{
-   const pts=grid.map((row,j)=>row.map((v,i)=>v==null?null:project(i/W,j/H,v)));
-   for(let j=0;j<H;j++)for(let k=0;k<W;k++){
-    const i=s<0?W-1-k:k;
-    const quad=[pts[j][i],pts[j][i+1],pts[j+1][i+1],pts[j+1][i]];
-    if(quad.some(q=>!q))continue;
-    const v=(grid[j][i]+grid[j][i+1]+grid[j+1][i+1]+grid[j+1][i])/4;
-    const color=shade(v/peak);
-    fill(quad,color);ctx.lineWidth=.8;ctx.strokeStyle=color;ctx.stroke();
-    if(j%4===0)line([quad[0],quad[1]],'#dbffff70',.7);
-    if(i%5===0)line([quad[0],quad[3]],'#c0faff55',.65);
-   }
-  }
-  raw.forEach((row,i)=>row.forEach((cell,j)=>{
-   if(!cell)return;
-   const x=(i+.5)/nx,z=(j+.5)/n;
-   const v=grid[Math.round(z*H)][Math.round(x*W)]??cell.v;
-   const top=project(x,z,v);
-   const label='#'+ids[i]+' · '+names[j]+(mode==='rank'?' · '+cell.p.label:'')+' · '+fmt(cell.v)+(mode==='dist'?(cell.v===1?' player':' players'):mode==='rare'?' avg pts · '+cell.count+' rows':' pts');
-   if(mode==='players'&&focus.value!==''){
-    if(cell.p.id!==+focus.value)return;
-    ctx.beginPath();ctx.arc(...top,4,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#072438';ctx.lineWidth=1;ctx.stroke();
-   }
-   plotPoints.push({top,label});
-  }));
-  ctx.font='11px monospace';ctx.textAlign='center';ctx.fillStyle='#d9f9ff';ctx.shadowColor='#03142a';ctx.shadowBlur=4;
-  function label(text,[x,y],dy){
-   const m=ctx.measureText(text).width/2+4;
-   ctx.fillText(text,Math.max(m,Math.min(w-m,x)),Math.max(14,Math.min(h-6,y+dy)));
-  }
-  if(cam!==2)for(const i of new Set([0,nx-1]))label('#'+ids[i],base((i+.5)/nx,1),17);
-  const side=s>=0?0:1;
-  for(const j of new Set([0,Math.floor(n/2),n-1])){
-   const name=mode==='dist'?(j===13?'700':String(j*50)):names[j];
-   const pos=mode==='dist'?(j===13?1:j/n):(j+.5)/n;
-   const point=base(side,pos);
-   if(cam!==2)point[0]+=side?15:-15;
-   label(name,point,cam===2?17:-5);
-  }
-  if(cam===2)$('axisInfo').textContent=axes[mode]+' · One line per puzzle, newest in gold';
- }
- function queuePaint(){
-  if(!paintFrame)paintFrame=requestAnimationFrame(()=>{paintFrame=0;terrain()});
- }
- function inspect(e){
-  const rect=canvas.getBoundingClientRect();let best=38;
-  for(const {top,label} of plotPoints){
-   const d=Math.hypot(e.clientX-rect.left-top[0],e.clientY-rect.top-top[1]);
-   if(d<best){best=d;$('readout').textContent=label}
-  }
- }
- canvas.onpointerdown=e=>{
-  drag=[e.clientX,e.clientY,+$('bearing').value,+$('tilt').value];
-  canvas.setPointerCapture(e.pointerId);
- };
- canvas.onpointermove=e=>{
-  if(!drag){inspect(e);return}
-  if($('viewAngle').selectedIndex!==0)return;
-  $('bearing').value=drag[2]+(e.clientX-drag[0])*.4;
-  $('tilt').value=drag[3]-(e.clientY-drag[1])*.3;
-  queuePaint();
- };
- canvas.onpointerup=e=>{
-  if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<6){
-   if(paintFrame){cancelAnimationFrame(paintFrame);paintFrame=0;terrain()}
-   inspect(e);
-  }
-  drag=null;
- };
- canvas.onpointercancel=()=>drag=null;
- for(const id of ['bearing','tilt','zoom'])$(id).oninput=queuePaint;
- for(const id of ['land','blurLevel','viewAngle','focusFish'])$(id).onchange=terrain;
- timeline.oninput=()=>{halt();terrain()};
- $('older').onclick=()=>{halt();timeline.value=Math.max(14,+timeline.value-14);terrain()};
- $('newer').onclick=()=>{halt();timeline.value=Math.min(history.length,+timeline.value+14);terrain()};
- $('grow').onclick=()=>{
-  if(timer){halt();$('grow').textContent='▶ Resume';return}
-  if(+timeline.value>=history.length)timeline.value=1;
-  terrain();$('grow').textContent='Ⅱ Pause';
-  timer=setInterval(()=>{
-   timeline.value=+timeline.value+1;terrain();
-   if(+timeline.value>=history.length)halt();
-  },Math.max(240,Math.min(900,18000/history.length)));
- };
  $('pool').onclick=$('tank').onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   stop();returnTo=b;openPlayer(+b.dataset.id);
  };
  return (ranked,high)=>{
   stop();
-  if(!ranked){halt();return}
+  if(!ranked)return;
   school=ranked;
-  history=[...new Set(school.flatMap(p=>p.games.map(g=>g[2])))].sort((a,b)=>a-b);
-  halt();timeline.max=Math.max(1,history.length);timeline.value=timeline.max;
-  const name=focus.selectedOptions[0]?.textContent;
-  focus.replaceChildren(new Option('All swimmers',''));
-  school.forEach(p=>focus.add(new Option(p.label,p.id,false,p.label===name)));
-  race(high);aquarium(high);terrain();
+  race(high);aquarium(high);
  };
 }
 // Local preferences never go into the score archive or the Teams requests.
@@ -3065,7 +2901,7 @@ function setupSea(){
 function watchSavedScores(){
  let reading=false;
  const busy=()=>document.hidden||leaguePage!=='Dashboard'||profile.open||$('audit').open||$('refresh').disabled||
-  $('pool').classList.contains('running')||$('depths').open||+$('clock').value<+$('clock').max||
+  $('pool').classList.contains('running')||+$('clock').value<+$('clock').max||
   document.activeElement?.matches('select:focus-visible,input:focus-visible,.lane:focus-visible,.fish:focus-visible');
  async function check(){
   if(reading||busy())return;

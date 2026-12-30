@@ -185,3 +185,18 @@ assert.match(nodes.mcResult.innerHTML,/Run #3,000/);
 press('mcShow');
 assert(!nodes.mcResult.innerHTML.includes('mcExample'));
 console.log('Forecast assumptions, valid score draws and individual runs passed');
+const round=(id,scores,day='2026-12-19')=>({id,day,field:scores.map((score,i)=>({q:{label:'P'+i},score}))});
+context.puzzles=[
+ round(101,[10]),round(102,[0,100,200,300,400]),round(103,[200,200,200,200,200]),
+ round(104,[350,350,350,350,350]),round(105,[0,0,0,0,0],'2026-12-21')
+];
+assert.equal(evaluate("puzzleRanks(puzzles,today).ranked.map(g=>g.place).join()"),'1,1,3');
+assert.equal(evaluate("puzzleRanks(puzzles,today,true).ranked[0].id"),104);
+assert.equal(evaluate("puzzleRanks(puzzles,today).others.map(g=>g.id).join()"),'105,101');
+assert.equal(evaluate("puzzleRanks(puzzles,'2026-12-22').ranked[0].id"),105);
+evaluate('league.games=puzzles;expandedPuzzle=103;showPuzzleRanks()');
+assert.match(nodes.puzzleResults.innerHTML,/P0 &amp; P1 &amp; P2 &amp; P3 &amp; P4/);
+assert.match(nodes.puzzleResults.innerHTML,/Provisional/);
+assert.match(nodes.puzzleResults.innerHTML,/data-trace/);
+assert(!/id="depths"|id="terrain"|trenchTools/.test(src));
+console.log('Puzzle rankings, ties, participation and date cutoffs passed');
