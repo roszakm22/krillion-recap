@@ -964,9 +964,9 @@ export function renderOdds(snapshot, day) {
     .odds .rank-2 .track span{background:#dce4ee}.odds .rank-3 .track span{background:#df9c76}
     .model{color:#a7c7d7;font:17px/1.6 monospace;margin:20px 0 0}
   </style><section class="odds">
-    <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span><span class="score" style="color:#ffce67">WIN PACE</span></header>
+    <header><span>#</span><span>SWIMMER</span><span class="score">WEEK PTS</span><span></span><span class="score">WIN ODDS</span><span class="score" style="color:#ffce67">TARGET AVG</span></header>
     <ol id="rows"></ol></section>
-    <p class="model">Win pace = avg points per remaining puzzle in winning simulations<br>Odds above 1% · 3,000 simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
+    <p class="model"><span id="finish"></span>Target avg = points per remaining puzzle to reach that total<br>Odds above 1% · 3,000 simulations · Tied wins split equally<br>Forecast as of ${dateLabel(day)} · Scores through Sunday count</p>
     <script>
     const {day,monday,entries}=${payload};
     const sum=a=>a.reduce((x,y)=>x+y,0),avg=a=>sum(a)/a.length;
@@ -977,16 +977,22 @@ export function renderOdds(snapshot, day) {
     const totals=new Map(people.map(p=>[p.id,sum(p.games.filter(g=>g[0]>=monday).map(g=>g[1]))]));
     const odds=weeklyOdds({people,weeks:new Map([[monday,totals]])},day,monday);
     const rows=document.getElementById('rows');
-    function winningPace(o){
-      if(!o.remaining||!o.wins)return '—';
-      // Each change in cumulative credits is 1 for a win, 0 for a loss, or a tie share.
-      const finals=o.paths.at(-1);
-      let earned=0;
-      for(let j=0;j<finals.length;j++){
-        const share=o.credits[j+1]-o.credits[j];
-        earned+=share*(finals[j]-o.score);
+    // Count each simulation once, including ties and winners below the display cutoff.
+    function winningTotal(field){
+      if(!field.length)return 0;
+      const best=new Float64Array(field[0].paths.at(-1).length);
+      for(const player of field){
+        const finals=player.paths.at(-1);
+        for(let i=0;i<best.length;i++)best[i]=Math.max(best[i],finals[i]);
       }
-      return Math.round(earned/(o.wins*o.remaining));
+      return Math.ceil(avg(best));
+    }
+    const target=winningTotal(odds);
+    if(odds.length)document.getElementById('finish').innerHTML='Projected winning total · '+target.toLocaleString('en-US')+' pts<br>';
+    function targetAverage(o,goal){
+      if(!o.remaining)return '—';
+      const needed=Math.max(0,Math.ceil((goal-o.score)/o.remaining));
+      return needed>700?'>700':needed;
     }
     // Allow for floating-point tie splits at the 1% cutoff.
     const shown=odds.filter(o=>o.wins>30+1e-10);
@@ -1003,7 +1009,7 @@ export function renderOdds(snapshot, day) {
       item.children[2].textContent=o.score.toLocaleString('en-US');
       item.children[3].firstChild.style.width=pct+'%';
       item.children[4].textContent=(pct<1.05?'>1.0':pct>99.95&&pct<100?'>99.9':pct.toFixed(1))+'%';
-      item.children[5].textContent=winningPace(o);
+      item.children[5].textContent=targetAverage(o,target);
       rows.append(item);
     });
     </script>`;

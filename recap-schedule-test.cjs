@@ -37,11 +37,16 @@ const {DatabaseSync}=require('node:sqlite');
   if(i===0){
    rows.length=0;
    const script=images[2].split('<script>')[1].split('</script>')[0];
-   vm.runInNewContext(script.replace(/const odds=weeklyOdds.*;/,'const odds=[2960,30.2,30,29].map(wins=>({wins,q:{label:"Test"},score:300}));'),{document});
+   vm.runInNewContext(script.replace(/const odds=weeklyOdds.*;/,'const odds=[2960,30.2,30,29].map(wins=>({wins,q:{label:"Test"},score:300,remaining:2,paths:[[800]]}));'),{document});
    assert.equal(rows.length,2);
-   const pace=vm.runInNewContext(script+';winningPace',{document});
-   assert.equal(pace({remaining:2,score:500,wins:1.5,paths:[[1100,1500,900]],credits:[0,1,1,1.5]}),267);
-   assert.equal(pace({remaining:0,wins:1}),'—');
+   const {winningTotal,targetAverage}=vm.runInNewContext(script+';({winningTotal,targetAverage})',{document});
+   assert.equal(winningTotal([{paths:[[900,800,600]]},{paths:[[700,800,1000]]}]),900);
+   assert.equal(targetAverage({remaining:4,score:945},2400),364);
+   assert.equal(targetAverage({remaining:4,score:915},2400),372);
+   assert.equal(targetAverage({remaining:5,score:915},2400),297);
+   assert.equal(targetAverage({remaining:0,score:915},2400),'—');
+   assert.equal(targetAverage({remaining:1,score:915},2400),'>700');
+   assert.match(images[2],/TARGET AVG/);
    assert.equal(rows[1].children[4].textContent,'>1.0%');
   }
   assert(Math.abs(results.reduce((n,o)=>n+o.wins,0)-3000)<1e-6);
